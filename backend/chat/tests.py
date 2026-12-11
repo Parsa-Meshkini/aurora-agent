@@ -343,6 +343,63 @@ class ToolEventTests(TestCase):
         self.assertEqual(body["actions"], [])
 
 
+JOB_DESCRIPTION = (
+    "Backend intern. Requirements: Python, Django or FastAPI, PostgreSQL, Redis, Docker. "
+    "Bonus: building AI agents."
+)
+
+
+@override_settings(GEMINI_API_KEY="test-key")
+class JobMatchTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client_mock = MagicMock()
+        self.client_mock.models.generate_content.return_value = SimpleNamespace(
+            text="**Fit: Good**"
+        )
+        patcher = patch("chat.views.get_client", return_value=self.client_mock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def post(self, body):
+        return self.client.post("/api/ask/", body, content_type="application/json")
+
+    def sent(self):
+        kwargs = self.client_mock.models.generate_content.call_args.kwargs
+        return kwargs["contents"][-1].parts[0].text, kwargs["config"]
+
+    def test_job_description_is_fenced_as_data(self):
+        res = self.post({"message": JOB_DESCRIPTION, "mode": "job_match"})
+        self.assertEqual(res.status_code, 200)
+        prompt, config = self.sent()
+        self.assertIn(f"<job_description>\n{JOB_DESCRIPTION}\n</job_description>", prompt)
+        self.assertIn("Job match mode", config.system_instruction)
+        self.assertEqual(config.max_output_tokens, 2048)
+
+    def test_allows_long_postings_but_not_huge_ones(self):
+        long_posting = "Requirement: Python and Django. " * 200  # ~6,400 chars
+        self.assertEqual(self.post({"message": long_posting, "mode": "job_match"}).status_code, 200)
+        res = self.post({"message": "x" * 8001, "mode": "job_match"})
+        self.assertEqual(res.status_code, 400)
+
+    def test_rejects_postings_too_short_to_assess(self):
+        res = self.post({"message": "Python dev", "mode": "job_match"})
+        self.assertEqual(res.status_code, 400)
+        self.client_mock.models.generate_content.assert_not_called()
+
+    def test_chat_mode_is_unchanged(self):
+        self.post({"message": "hi"})
+        prompt, config = self.sent()
+        self.assertEqual(prompt, "hi")
+        self.assertNotIn("Job match mode", config.system_instruction)
+        self.assertEqual(config.max_output_tokens, 800)
+        # Chat messages keep the 2,000-character limit.
+        self.assertEqual(self.post({"message": "x" * 2001}).status_code, 400)
+
+    def test_unknown_mode_is_rejected(self):
+        self.assertEqual(self.post({"message": "hi", "mode": "admin"}).status_code, 400)
+
+
 KNOWLEDGE_FIXTURES = {
     "jarvis.md": """---
 title: Jarvis

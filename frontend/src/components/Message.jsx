@@ -72,7 +72,26 @@ function SourceList({ sources }) {
   );
 }
 
-export function UserMessage({ content }) {
+export function UserMessage({ content, kind = "text" }) {
+  if (kind === "job") {
+    const firstLine = content.split("\n").find((line) => line.trim()) ?? "Job description";
+    return (
+      <div className="fade-in flex justify-end">
+        <details className="group max-w-[85%] rounded-2xl rounded-br-md border border-aurora/25 bg-raised px-4 py-2.5 text-[15px] text-fg sm:max-w-[75%]">
+          <summary className="cursor-pointer list-none">
+            <span className="block text-xs font-medium uppercase tracking-wide text-aurora">
+              Job description · {content.length.toLocaleString()} characters
+            </span>
+            <span className="mt-0.5 block truncate text-fg/90">{firstLine}</span>
+            <span className="mt-1 block text-xs text-muted group-open:hidden">Show full posting</span>
+          </summary>
+          <p className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed text-fg/80">
+            {content}
+          </p>
+        </details>
+      </div>
+    );
+  }
   return (
     <div className="fade-in flex justify-end">
       <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-raised px-4 py-2.5 text-[15px] leading-relaxed text-fg sm:max-w-[75%]">

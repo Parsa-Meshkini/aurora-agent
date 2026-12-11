@@ -78,11 +78,11 @@ async function* readEvents(body) {
 export async function askStream(
   message,
   history,
-  { onSources, onDelta, onCards, onAction, signal } = {}
+  { mode = "chat", onSources, onDelta, onCards, onAction, signal } = {}
 ) {
   let res;
   try {
-    res = await post("/api/ask/stream/", { message, history }, signal);
+    res = await post("/api/ask/stream/", { message, history, mode }, signal);
   } catch (err) {
     if (err.name === "AbortError") throw err;
     throw networkError();

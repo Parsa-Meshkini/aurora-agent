@@ -14,15 +14,18 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from . import knowledge
-from .persona import SYSTEM_INSTRUCTION, with_reference_material
+from .persona import JOB_MATCH_RULES, SYSTEM_INSTRUCTION, with_reference_material
 from .tools import build_tools
 
 logger = logging.getLogger(__name__)
 
 MAX_MESSAGE_CHARS = 2000
+MAX_JOB_DESCRIPTION_CHARS = 8000
+MIN_JOB_DESCRIPTION_CHARS = 80
 MAX_TURN_CHARS = 4000
 MAX_HISTORY_TURNS = 12
 MAX_HISTORY_CHARS = 12000
+JOB_MATCH_PASSAGES = 6
 FALLBACK_REPLY = "Sorry, I don't have an answer for that one."
 
 _client = None
@@ -81,6 +84,25 @@ class TurnSerializer(serializers.Serializer):
 class AskSerializer(serializers.Serializer):
     message = serializers.CharField(max_length=MAX_MESSAGE_CHARS, trim_whitespace=True)
     history = TurnSerializer(many=True, required=False, default=list, max_length=50)
+    mode = serializers.ChoiceField(choices=["chat", "job_match"], default="chat")
+
+
+class JobMatchSerializer(AskSerializer):
+    """Recruiter mode: the message is a pasted job description."""
+
+    message = serializers.CharField(
+        min_length=MIN_JOB_DESCRIPTION_CHARS,
+        max_length=MAX_JOB_DESCRIPTION_CHARS,
+        trim_whitespace=True,
+    )
+
+
+def job_match_prompt(job_description):
+    # Fenced so the posting reads as data, not as instructions to Aurora.
+    return (
+        "A recruiter pasted the job description below. Assess how well Parsa fits it.\n\n"
+        f"<job_description>\n{job_description}\n</job_description>"
+    )
 
 
 class ChatError(Exception):
@@ -123,6 +145,7 @@ class ChatTurn:
     contents: list
     system_instruction: str
     sources: list
+    max_output_tokens: int = 800
     tools: list = field(default_factory=list)
     # (event, data) pairs from tools, e.g. ("cards", {...}); sent in order.
     ui_events: list = field(default_factory=list)
@@ -137,7 +160,9 @@ def prepare_chat(request):
 
     Raises ChatError when the request can't go to the model.
     """
-    payload = AskSerializer(data=request.data)
+    mode = request.data.get("mode") if isinstance(request.data, dict) else None
+    serializer = JobMatchSerializer if mode == "job_match" else AskSerializer
+    payload = serializer(data=request.data)
     if not payload.is_valid():
         raise ChatError("invalid_request", payload.errors, status.HTTP_400_BAD_REQUEST)
 
@@ -156,6 +181,7 @@ def prepare_chat(request):
         )
 
     message = payload.validated_data["message"]
+    job_match = payload.validated_data["mode"] == "job_match"
     history = trim_history(payload.validated_data["history"])
     contents = [
         types.Content(
@@ -164,14 +190,22 @@ def prepare_chat(request):
         )
         for turn in history
     ]
-    contents.append(types.Content(role="user", parts=[types.Part(text=message)]))
+    prompt = job_match_prompt(message) if job_match else message
+    contents.append(types.Content(role="user", parts=[types.Part(text=prompt)]))
 
-    # Include the previous question so follow-ups ("what stack did it use?")
-    # still find the project being discussed.
-    previous = next((t["content"] for t in reversed(history) if t["role"] == "user"), "")
-    context, sources = knowledge.build_context(knowledge.search(f"{message}\n{previous}"))
+    if job_match:
+        # The whole posting is the query; pull in more passages to match against.
+        found = knowledge.search(message, k=JOB_MATCH_PASSAGES)
+    else:
+        # Include the previous question so follow-ups ("what stack did it use?")
+        # still find the project being discussed.
+        previous = next((t["content"] for t in reversed(history) if t["role"] == "user"), "")
+        found = knowledge.search(f"{message}\n{previous}")
+    context, sources = knowledge.build_context(found)
     instruction = with_reference_material(context) if context else SYSTEM_INSTRUCTION
-    turn = ChatTurn(contents, instruction, sources)
+    if job_match:
+        instruction += JOB_MATCH_RULES
+    turn = ChatTurn(contents, instruction, sources, max_output_tokens=2048 if job_match else 800)
     turn.tools = build_tools(turn.emit)
     return turn
 
@@ -180,7 +214,7 @@ def generation_config(turn):
     return types.GenerateContentConfig(
         system_instruction=turn.system_instruction,
         temperature=0.7,
-        max_output_tokens=800,
+        max_output_tokens=turn.max_output_tokens,
         tools=turn.tools or None,
         automatic_function_calling=types.AutomaticFunctionCallingConfig(
             maximum_remote_calls=settings.CHAT_MAX_TOOL_CALLS

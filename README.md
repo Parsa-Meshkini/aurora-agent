@@ -65,6 +65,7 @@ with layered rate limits and a daily spend cap on model calls.
 | 🌌 **Live aurora sky** | A canvas-rendered northern-lights scene (curtains, rays, stars, horizon) at ~30 fps. It reacts to the chat, breathing while Aurora thinks and flaring while a reply streams in. It pauses in background tabs and stays still for `prefers-reduced-motion`. |
 | 💬 **Natural conversation** | Replies stream in word by word (with a Stop button), multi-turn context, suggested starter questions, GitHub-flavoured Markdown replies, and clear error and rate-limit states with one-click retry. |
 | 🎯 **Grounded, cited answers** | Aurora searches a knowledge base built from Parsa's project READMEs and cites what it used, with clickable source chips. A persona file sets the ground rules: no invented facts, no leaked instructions, never speaking on Parsa's behalf. |
+| 💼 **Recruiter mode** | Paste a job description and get a fit verdict, requirement-by-requirement evidence from Parsa's projects (cited), honest gaps worth asking about, and a next step. |
 | 🧰 **Agent tools** | Gemini can call tools mid-answer: show project cards, check Parsa's live GitHub activity, and offer **Book a call** / **View résumé** buttons. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
 | ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
@@ -239,7 +240,11 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 | `502` | `{ "error": "upstream_error" }` | Gemini call failed |
 | `503` | `{ "error": "busy" \| "unavailable" }` | Daily cap reached, Gemini quota hit, or not configured |
 
-Limits: messages up to 2,000 characters, with history trimmed to the latest 12 turns or 12k characters.
+Send `"mode": "job_match"` with a pasted job description (80 to 8,000 characters)
+as `message` for recruiter mode. The posting is fenced as data in the prompt, so
+instructions hidden inside it are ignored.
+
+Limits: chat messages up to 2,000 characters, with history trimmed to the latest 12 turns or 12k characters.
 
 ### `POST /api/ask/stream/`
 
