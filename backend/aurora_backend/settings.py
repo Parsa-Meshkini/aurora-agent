@@ -46,6 +46,11 @@ SILENCED_SYSTEM_CHECKS = [
     "security.W003",
     # nginx redirects HTTP to HTTPS before requests reach Django.
     "security.W008",
+    # HSTS covers this host only. includeSubDomains would force HTTPS on every
+    # *.parsameshkini.com site, and preload is near-irreversible; both are
+    # domain-wide decisions, not this app's.
+    "security.W005",
+    "security.W021",
 ]
 
 # Chat payloads are tiny; reject anything large before parsing.
