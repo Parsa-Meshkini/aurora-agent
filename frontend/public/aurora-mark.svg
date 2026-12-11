@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#101b27"/>
+      <stop offset="1" stop-color="#0a1017"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="10" y1="0" x2="54" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3ef2d8" stop-opacity="0"/>
+      <stop offset=".3" stop-color="#3ef2d8"/>
+      <stop offset=".85" stop-color="#3ef2d8"/>
+      <stop offset="1" stop-color="#3ef2d8" stop-opacity=".35"/>
+    </linearGradient>
+    <linearGradient id="sky-blue" x1="10" y1="0" x2="54" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset=".3" stop-color="#38bdf8"/>
+      <stop offset=".85" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity=".35"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="10" y1="0" x2="54" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity="0"/>
+      <stop offset=".3" stop-color="#a78bfa"/>
+      <stop offset=".85" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity=".35"/>
+    </linearGradient>
+    <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <clipPath id="tile"><rect width="64" height="64" rx="15"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="64" height="64" fill="url(#sky)"/>
+    <g fill="none" stroke-linecap="round">
+      <g filter="url(#glow)" opacity=".55" stroke-width="7">
+        <path stroke="url(#violet)" d="M10 25 C 22 13, 36 31, 54 16"/>
+        <path stroke="url(#sky-blue)" d="M10 32 C 22 20, 36 38, 54 23"/>
+        <path stroke="url(#teal)" d="M10 39 C 22 27, 36 45, 54 30"/>
+      </g>
+      <g stroke-width="4.5">
+        <path stroke="url(#violet)" d="M10 25 C 22 13, 36 31, 54 16"/>
+        <path stroke="url(#sky-blue)" d="M10 32 C 22 20, 36 38, 54 23"/>
+        <path stroke="url(#teal)" d="M10 39 C 22 27, 36 45, 54 30"/>
+      </g>
+    </g>
+    <path fill="#05080c" d="M0 51 L11 44 L18 48 L29 39 L40 47 L48 43 L64 51 V64 H0 Z"/>
+  </g>
+</svg>
