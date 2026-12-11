@@ -4,7 +4,7 @@ import AuroraSky from "./components/AuroraSky";
 import Composer from "./components/Composer";
 import EmptyState from "./components/EmptyState";
 import { AssistantMessage, ErrorNotice, TypingIndicator, UserMessage } from "./components/Message";
-import { ask } from "./lib/api";
+import { askStream } from "./lib/api";
 
 let nextId = 0;
 const makeId = () => ++nextId;
@@ -15,6 +15,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null); // { message, retryText }
   const composerRef = useRef(null);
+  const abortRef = useRef(null);
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -25,17 +26,47 @@ export default function App() {
     setError(null);
     setBusy(true);
     const history = priorMessages.map(({ role, content }) => ({ role, content }));
+    const replyId = makeId();
     setMessages([...priorMessages, { id: makeId(), role: "user", content: text }]);
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let received = "";
+    const updateReply = (patch) =>
+      setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, ...patch } : m)));
+
     try {
-      const reply = await ask(text, history);
-      setMessages((prev) => [...prev, { id: makeId(), role: "assistant", content: reply }]);
+      await askStream(text, history, {
+        signal: controller.signal,
+        onDelta: (chunk) => {
+          if (!received) {
+            setMessages((prev) => [
+              ...prev,
+              { id: replyId, role: "assistant", content: "", streaming: true },
+            ]);
+          }
+          received += chunk;
+          updateReply({ content: received });
+        },
+      });
+      updateReply({ streaming: false });
     } catch (err) {
-      setError({ message: err.message, retryText: text, priorMessages });
+      if (err.name === "AbortError") {
+        // Keep whatever arrived before Stop was pressed.
+        updateReply({ streaming: false });
+      } else {
+        setMessages((prev) => prev.filter((m) => m.id !== replyId));
+        setError({ message: err.message, retryText: text, priorMessages });
+      }
     } finally {
+      abortRef.current = null;
       setBusy(false);
       composerRef.current?.focus();
     }
+  }
+
+  function stop() {
+    abortRef.current?.abort();
   }
 
   function submitDraft(text) {
@@ -49,6 +80,7 @@ export default function App() {
   }
 
   function newChat() {
+    stop();
     setMessages([]);
     setError(null);
     setDraft("");
@@ -96,10 +128,10 @@ export default function App() {
                 m.role === "user" ? (
                   <UserMessage key={m.id} content={m.content} />
                 ) : (
-                  <AssistantMessage key={m.id} content={m.content} />
+                  <AssistantMessage key={m.id} content={m.content} streaming={m.streaming} />
                 )
               )}
-              {busy && <TypingIndicator />}
+              {busy && !messages.some((m) => m.streaming) && <TypingIndicator />}
               {error && <ErrorNotice message={error.message} onRetry={busy ? null : retry} />}
             </div>
           )}
@@ -109,7 +141,7 @@ export default function App() {
 
       <footer className="relative z-10 bg-gradient-to-t from-ink via-ink to-ink/0 pb-[max(env(safe-area-inset-bottom),12px)] pt-2">
         <div className="mx-auto max-w-3xl px-4">
-          <Composer ref={composerRef} value={draft} onChange={setDraft} onSubmit={submitDraft} busy={busy} />
+          <Composer ref={composerRef} value={draft} onChange={setDraft} onSubmit={submitDraft} onStop={stop} busy={busy} />
           <p className="mt-2 text-center text-xs text-muted">
             Aurora can make mistakes. Powered by Google Gemini.
           </p>

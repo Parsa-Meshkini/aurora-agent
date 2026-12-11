@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -103,6 +104,92 @@ class AskTests(TestCase):
         self.assertIn("frame-ancestors 'none'", res["Content-Security-Policy"])
         self.assertEqual(res["Cache-Control"], "no-store")
         self.assertEqual(res["X-Frame-Options"], "DENY")
+
+
+@override_settings(GEMINI_API_KEY="test-key")
+class AskStreamTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client_mock = MagicMock()
+        self.client_mock.models.generate_content_stream.return_value = iter(
+            [
+                SimpleNamespace(text="Hi "),
+                SimpleNamespace(text=None),
+                SimpleNamespace(text="there!"),
+            ]
+        )
+        patcher = patch("chat.views.get_client", return_value=self.client_mock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def post(self, body):
+        return self.client.post("/api/ask/stream/", body, content_type="application/json")
+
+    @staticmethod
+    def events(res):
+        body = b"".join(res.streaming_content).decode()
+        events = []
+        for block in body.strip().split("\n\n"):
+            lines = dict(line.split(": ", 1) for line in block.splitlines())
+            events.append((lines["event"], json.loads(lines["data"])))
+        return events
+
+    def test_streams_deltas_then_done(self):
+        res = self.post({"message": "Who is Parsa?"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "text/event-stream")
+        self.assertEqual(res["X-Accel-Buffering"], "no")
+        self.assertEqual(res["Cache-Control"], "no-store")
+        self.assertEqual(
+            self.events(res),
+            [("delta", {"text": "Hi "}), ("delta", {"text": "there!"}), ("done", {})],
+        )
+
+    def test_empty_model_output_falls_back(self):
+        self.client_mock.models.generate_content_stream.return_value = iter([])
+        events = self.events(self.post({"message": "hi"}))
+        self.assertEqual(events[0][0], "delta")
+        self.assertIn("don't have an answer", events[0][1]["text"])
+        self.assertEqual(events[-1], ("done", {}))
+
+    def test_midstream_failure_is_error_event(self):
+        def broken():
+            yield SimpleNamespace(text="Par")
+            raise RuntimeError("boom")
+
+        self.client_mock.models.generate_content_stream.return_value = broken()
+        events = self.events(self.post({"message": "hi"}))
+        self.assertEqual(events[0], ("delta", {"text": "Par"}))
+        self.assertEqual(events[-1][0], "error")
+        self.assertEqual(events[-1][1]["error"], "upstream_error")
+
+    def test_quota_error_is_busy_event(self):
+        from google.genai import errors
+
+        self.client_mock.models.generate_content_stream.side_effect = errors.ClientError(
+            429, {"error": {"message": "quota", "status": "RESOURCE_EXHAUSTED"}}
+        )
+        events = self.events(self.post({"message": "hi"}))
+        self.assertEqual(events, [("error", events[0][1])])
+        self.assertEqual(events[0][1]["error"], "busy")
+
+    def test_validation_errors_are_plain_json(self):
+        res = self.post({"message": ""})
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()["error"], "invalid_request")
+
+    def test_shares_rate_limits(self):
+        for _ in range(10):
+            self.client_mock.models.generate_content_stream.return_value = iter([])
+            self.assertEqual(self.post({"message": "hi"}).status_code, 200)
+        self.assertEqual(self.post({"message": "hi"}).status_code, 429)
+
+    @override_settings(CHAT_GLOBAL_DAILY_LIMIT=0)
+    def test_global_budget_is_json_503(self):
+        res = self.post({"message": "hi"})
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(res.json()["error"], "busy")
+        self.client_mock.models.generate_content_stream.assert_not_called()
 
 
 class PersonaTests(TestCase):

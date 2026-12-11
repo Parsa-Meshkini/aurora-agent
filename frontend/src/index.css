@@ -44,9 +44,26 @@ body {
   to   { opacity: 1; transform: none; }
 }
 
+/* Caret after the last block of a reply that is still streaming in. */
+.is-streaming > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 2px;
+  background: rgb(var(--aurora));
+  animation: caret 1s steps(2, start) infinite;
+}
+@keyframes caret {
+  to { visibility: hidden; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .typing-dot,
-  .fade-in {
+  .fade-in,
+  .is-streaming > :last-child::after {
     animation: none;
   }
 }

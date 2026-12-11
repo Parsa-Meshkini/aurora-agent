@@ -63,7 +63,7 @@ with layered rate limits and a daily spend cap on model calls.
 | | |
 | --- | --- |
 | 🌌 **Live aurora sky** | A canvas-rendered northern-lights scene (curtains, rays, stars, horizon) at ~30 fps. It pauses in background tabs and stays still for `prefers-reduced-motion`. |
-| 💬 **Natural conversation** | Multi-turn context, suggested starter questions, GitHub-flavoured Markdown replies, and clear error and rate-limit states with one-click retry. |
+| 💬 **Natural conversation** | Replies stream in word by word (with a Stop button), multi-turn context, suggested starter questions, GitHub-flavoured Markdown replies, and clear error and rate-limit states with one-click retry. |
 | 🎯 **Grounded answers** | A single editable persona file defines what Aurora knows. It won't reveal its instructions or speak on Parsa's behalf. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
 | ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
@@ -196,6 +196,27 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 
 Limits: messages up to 2,000 characters, with history trimmed to the latest 12 turns or 12k characters.
 
+### `POST /api/ask/stream/`
+
+Same request body and limits as `/api/ask/`, but the reply arrives as
+[Server-Sent Events](https://developer.mozilla.org/docs/Web/API/Server-sent_events)
+so the UI can render it word by word:
+
+```text
+event: delta
+data: {"text": "Parsa studies Computer "}
+
+event: delta
+data: {"text": "Science at York University."}
+
+event: done
+data: {}
+```
+
+Validation, rate-limit and budget errors still come back as JSON with the status
+codes above. A failure partway through a reply arrives as an `error` event with
+`{"error": "...", "detail": "..."}`.
+
 ### `GET /api/health/`
 
 ```json
@@ -247,7 +268,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 
 ## Roadmap
 
-- [ ] Stream replies token by token (SSE)
+- [x] Stream replies token by token (SSE)
 - [ ] Retrieval over real project docs and the résumé, with source citations
 - [ ] Tool use: live GitHub activity, project cards, "book a call"
 - [ ] Conversation sharing links and transcript export
