@@ -62,7 +62,7 @@ with layered rate limits and a daily spend cap on model calls.
 
 | | |
 | --- | --- |
-| 🌌 **Live aurora sky** | A canvas-rendered northern-lights scene (curtains, rays, stars, horizon) at ~30 fps. It pauses in background tabs and stays still for `prefers-reduced-motion`. |
+| 🌌 **Live aurora sky** | A canvas-rendered northern-lights scene (curtains, rays, stars, horizon) at ~30 fps. It reacts to the chat, breathing while Aurora thinks and flaring while a reply streams in. It pauses in background tabs and stays still for `prefers-reduced-motion`. |
 | 💬 **Natural conversation** | Replies stream in word by word (with a Stop button), multi-turn context, suggested starter questions, GitHub-flavoured Markdown replies, and clear error and rate-limit states with one-click retry. |
 | 🎯 **Grounded answers** | A single editable persona file defines what Aurora knows. It won't reveal its instructions or speak on Parsa's behalf. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
