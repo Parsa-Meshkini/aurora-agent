@@ -65,6 +65,7 @@ with layered rate limits and a daily spend cap on model calls.
 | 🌌 **Live aurora sky** | A canvas-rendered northern-lights scene (curtains, rays, stars, horizon) at ~30 fps. It reacts to the chat, breathing while Aurora thinks and flaring while a reply streams in. It pauses in background tabs and stays still for `prefers-reduced-motion`. |
 | 💬 **Natural conversation** | Replies stream in word by word (with a Stop button), multi-turn context, suggested starter questions, GitHub-flavoured Markdown replies, and clear error and rate-limit states with one-click retry. |
 | 🎯 **Grounded, cited answers** | Aurora searches a knowledge base built from Parsa's project READMEs and cites what it used, with clickable source chips. A persona file sets the ground rules: no invented facts, no leaked instructions, never speaking on Parsa's behalf. |
+| 🧰 **Agent tools** | Gemini can call tools mid-answer: show project cards, check Parsa's live GitHub activity, and offer **Book a call** / **View résumé** buttons. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
 | ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
 | 📦 **One-image deploy** | The React build is served by Django and WhiteNoise from the same origin, so there's no CORS and only one container to run. |
@@ -102,6 +103,7 @@ aurora-agent/
 │   └── chat/
 │       ├── persona.py         # profile + ground rules (edit me)
 │       ├── knowledge.py       # BM25 search over backend/knowledge/
+│       ├── tools.py           # functions Gemini can call (cards, GitHub, buttons)
 │       ├── views.py           # /api/ask/ and /api/health/
 │       ├── middleware.py      # security headers (CSP etc.)
 │       └── tests.py
@@ -175,6 +177,22 @@ python manage.py sync_knowledge Jarvis   # or just one repo
 To add a résumé, project write-ups or anything else, drop a Markdown file in the
 folder with a `title`/`url` header. See [its README](backend/knowledge/README.md).
 
+## Tools
+
+Aurora uses Gemini's automatic function calling, so the model decides when a
+tool helps and the backend runs it mid-reply (at most `CHAT_MAX_TOOL_CALLS` per
+reply). Anything a tool puts on screen streams to the browser as its own event.
+
+| Tool | What it does |
+| --- | --- |
+| `show_projects` | Renders project cards (summary, stack, code and demo links) from [`knowledge/projects.json`](backend/knowledge/projects.json) |
+| `get_github_activity` | Recently pushed public repos and their newest commits, cached for 10 minutes |
+| `offer_booking` | A **Book a call** button. Only enabled when `BOOKING_URL` is set |
+| `offer_resume` | A **View résumé** button. Only enabled when `RESUME_URL` is set |
+
+Links only ever come from configuration or `projects.json`, so a prompt can't
+make Aurora show an arbitrary URL.
+
 ## Configuration
 
 All settings come from environment variables in `backend/.env`. See [`.env.example`](backend/.env.example) for a template.
@@ -192,6 +210,10 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 | `CHAT_RATE_DAILY` | `200/day` | Per-IP daily limit |
 | `CHAT_GLOBAL_DAILY_LIMIT` | `1500` | Site-wide Gemini calls per day (spend cap) |
 | `KNOWLEDGE_DIR` | `backend/knowledge` | Folder of Markdown sources Aurora cites |
+| `BOOKING_URL` | none | Cal.com / Google Calendar booking link; enables the booking button |
+| `RESUME_URL` | none | Link to the résumé PDF; enables the résumé button |
+| `GITHUB_TOKEN` | none | Optional; raises GitHub's API rate limit for activity lookups |
+| `CHAT_MAX_TOOL_CALLS` | `3` | Tool calls allowed per reply |
 | `NUM_PROXIES` | `1` | Trusted proxy hops used to resolve the client IP |
 | `SECURE_HSTS_SECONDS` | `0` | Turn on only once HTTPS works |
 
@@ -211,7 +233,7 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 
 | Status | Body | Meaning |
 | --- | --- | --- |
-| `200` | `{ "reply": "...", "sources": [{ "id": 1, "title": "Jarvis", "url": "..." }] }` | Success; `[n]` markers in the reply refer to `sources` |
+| `200` | `{ "reply", "sources", "cards", "actions" }` | Success; `[n]` markers in the reply refer to `sources` |
 | `400` | `{ "error": "invalid_request" }` | Empty or oversized message |
 | `429` | `{ "detail": "..." }` + `Retry-After` | Per-IP rate limit hit |
 | `502` | `{ "error": "upstream_error" }` | Gemini call failed |
@@ -239,7 +261,8 @@ event: done
 data: {}
 ```
 
-Validation, rate-limit and budget errors still come back as JSON with the status
+Tools add `cards` (`{"cards": [...]}`) and `action` (`{"kind", "label", "url"}`)
+events between deltas. Validation, rate-limit and budget errors still come back as JSON with the status
 codes above. A failure partway through a reply arrives as an `error` event with
 `{"error": "...", "detail": "..."}`.
 
@@ -296,7 +319,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 
 - [x] Stream replies token by token (SSE)
 - [x] Retrieval over real project docs, with source citations
-- [ ] Tool use: live GitHub activity, project cards, "book a call"
+- [x] Tool use: live GitHub activity, project cards, "book a call", résumé
 - [ ] Conversation sharing links and transcript export
 - [ ] Privacy-friendly analytics on the questions visitors ask most
 - [ ] Voice input and spoken replies

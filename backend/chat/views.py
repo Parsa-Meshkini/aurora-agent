@@ -1,6 +1,6 @@
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from django.conf import settings
@@ -15,6 +15,7 @@ from rest_framework.throttling import AnonRateThrottle
 
 from . import knowledge
 from .persona import SYSTEM_INSTRUCTION, with_reference_material
+from .tools import build_tools
 
 logger = logging.getLogger(__name__)
 
@@ -117,11 +118,18 @@ def upstream_error(exc):
 
 @dataclass
 class ChatTurn:
-    """Everything one model call needs, plus the sources to show the visitor."""
+    """Everything one reply needs, plus what to show the visitor besides text."""
 
     contents: list
     system_instruction: str
     sources: list
+    tools: list = field(default_factory=list)
+    # (event, data) pairs from tools, e.g. ("cards", {...}); sent in order.
+    ui_events: list = field(default_factory=list)
+
+    def emit(self, event, data):
+        if (event, data) not in self.ui_events:
+            self.ui_events.append((event, data))
 
 
 def prepare_chat(request):
@@ -163,7 +171,9 @@ def prepare_chat(request):
     previous = next((t["content"] for t in reversed(history) if t["role"] == "user"), "")
     context, sources = knowledge.build_context(knowledge.search(f"{message}\n{previous}"))
     instruction = with_reference_material(context) if context else SYSTEM_INSTRUCTION
-    return ChatTurn(contents, instruction, sources)
+    turn = ChatTurn(contents, instruction, sources)
+    turn.tools = build_tools(turn.emit)
+    return turn
 
 
 def generation_config(turn):
@@ -171,7 +181,18 @@ def generation_config(turn):
         system_instruction=turn.system_instruction,
         temperature=0.7,
         max_output_tokens=800,
+        tools=turn.tools or None,
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(
+            maximum_remote_calls=settings.CHAT_MAX_TOOL_CALLS
+        ),
     )
+
+
+def ui_payload(turn):
+    """Tool output for the JSON endpoint: {"cards": [...], "actions": [...]}."""
+    cards = [card for event, data in turn.ui_events if event == "cards" for card in data["cards"]]
+    actions = [data for event, data in turn.ui_events if event == "action"]
+    return {"cards": cards, "actions": actions}
 
 
 @api_view(["GET"])
@@ -195,7 +216,14 @@ def ask(request):
     except Exception as exc:
         return upstream_error(exc).as_response()
 
-    return Response({"reply": reply or FALLBACK_REPLY, "sources": turn.sources})
+    return Response({"reply": reply or FALLBACK_REPLY, "sources": turn.sources, **ui_payload(turn)})
+
+
+def chunk_text(chunk):
+    """The visible text in a streamed chunk (skips function calls and thoughts)."""
+    candidates = chunk.candidates or []
+    parts = (candidates[0].content.parts if candidates and candidates[0].content else None) or []
+    return "".join(p.text for p in parts if p.text and not p.thought)
 
 
 def sse(event, data):
@@ -203,20 +231,32 @@ def sse(event, data):
 
 
 def stream_reply(turn):
-    """Yield the reply as Server-Sent Events: sources, delta*, then done or error."""
+    """Yield the reply as Server-Sent Events.
+
+    sources, then any mix of delta / cards / action as they happen, then done
+    (or error).
+    """
     yield sse("sources", {"sources": turn.sources})
     produced = False
+    sent = 0
     try:
         chunks = get_client().models.generate_content_stream(
             model=settings.GEMINI_MODEL, contents=turn.contents, config=generation_config(turn)
         )
         for chunk in chunks:
-            if chunk.text:
+            # Tools run between chunks; forward what they put on screen.
+            for event, data in turn.ui_events[sent:]:
+                yield sse(event, data)
+            sent = len(turn.ui_events)
+            if text := chunk_text(chunk):
                 produced = True
-                yield sse("delta", {"text": chunk.text})
+                yield sse("delta", {"text": text})
     except Exception as exc:
         yield sse("error", upstream_error(exc).as_dict())
         return
+
+    for event, data in turn.ui_events[sent:]:
+        yield sse(event, data)
 
     if not produced:
         yield sse("delta", {"text": FALLBACK_REPLY})

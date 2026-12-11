@@ -148,6 +148,13 @@ CHAT_GLOBAL_DAILY_LIMIT = int(os.getenv("CHAT_GLOBAL_DAILY_LIMIT", "1500"))
 # Reference material Aurora searches and cites (see chat/knowledge.py).
 KNOWLEDGE_DIR = Path(os.getenv("KNOWLEDGE_DIR", BASE_DIR / "knowledge"))
 GITHUB_USERNAME = os.getenv("GITHUB_USERNAME", "Parsa-Meshkini")
+# Optional: raises GitHub's API rate limit for the activity tool and sync_knowledge.
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
+# Buttons Aurora can offer; each tool is only enabled when its URL is set.
+BOOKING_URL = os.getenv("BOOKING_URL", "")
+RESUME_URL = os.getenv("RESUME_URL", "")
+# Model calls allowed for tools within one reply.
+CHAT_MAX_TOOL_CALLS = int(os.getenv("CHAT_MAX_TOOL_CALLS", "3"))
 
 LOGGING = {
     "version": 1,

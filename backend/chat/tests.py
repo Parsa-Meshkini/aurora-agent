@@ -108,6 +108,12 @@ class AskTests(TestCase):
         self.assertEqual(res["X-Frame-Options"], "DENY")
 
 
+def chunk(text):
+    """A streamed Gemini chunk carrying `text` (None for a function-call chunk)."""
+    parts = [SimpleNamespace(text=text, thought=None)] if text else []
+    return SimpleNamespace(candidates=[SimpleNamespace(content=SimpleNamespace(parts=parts))])
+
+
 @override_settings(GEMINI_API_KEY="test-key")
 class AskStreamTests(TestCase):
     def setUp(self):
@@ -115,9 +121,9 @@ class AskStreamTests(TestCase):
         self.client_mock = MagicMock()
         self.client_mock.models.generate_content_stream.return_value = iter(
             [
-                SimpleNamespace(text="Hi "),
-                SimpleNamespace(text=None),
-                SimpleNamespace(text="there!"),
+                chunk("Hi "),
+                chunk(None),
+                chunk("there!"),
             ]
         )
         patcher = patch("chat.views.get_client", return_value=self.client_mock)
@@ -158,7 +164,7 @@ class AskStreamTests(TestCase):
 
     def test_midstream_failure_is_error_event(self):
         def broken():
-            yield SimpleNamespace(text="Par")
+            yield chunk("Par")
             raise RuntimeError("boom")
 
         self.client_mock.models.generate_content_stream.return_value = broken()
@@ -194,6 +200,147 @@ class AskStreamTests(TestCase):
         self.assertEqual(res.status_code, 503)
         self.assertEqual(res.json()["error"], "busy")
         self.client_mock.models.generate_content_stream.assert_not_called()
+
+
+GITHUB_FIXTURES = {
+    "/users/Parsa-Meshkini/repos?sort=pushed&per_page=6&type=owner": [
+        {
+            "name": "aurora-agent",
+            "html_url": "https://github.com/Parsa-Meshkini/aurora-agent",
+            "description": "AI assistant",
+            "pushed_at": "2026-01-01T00:00:00Z",
+            "fork": False,
+            "private": False,
+        },
+        {
+            "name": "someone-elses",
+            "html_url": "https://github.com/x/y",
+            "pushed_at": "2026-01-01T00:00:00Z",
+            "fork": True,
+            "private": False,
+        },
+    ],
+    "/repos/Parsa-Meshkini/aurora-agent/commits?per_page=5": [
+        {
+            "commit": {
+                "message": "feat: stream replies\n\nbody",
+                "author": {"date": "2026-01-01T00:00:00Z"},
+            }
+        }
+    ],
+}
+
+
+class ToolTests(TestCase):
+    def setUp(self):
+        from chat import tools
+
+        self.tools = tools
+        cache.clear()
+        tools.load_projects.cache_clear()
+        self.addCleanup(tools.load_projects.cache_clear)
+        self.emitted = []
+
+    def build(self, **overrides):
+        with override_settings(**overrides):
+            return {f.__name__: f for f in self.tools.build_tools(self.emit)}
+
+    def emit(self, event, data):
+        self.emitted.append((event, data))
+
+    def test_buttons_only_exist_when_configured(self):
+        names = set(self.build(BOOKING_URL="", RESUME_URL=""))
+        self.assertEqual(names, {"get_github_activity", "show_projects"})
+        names = set(self.build(BOOKING_URL="https://cal.example/p", RESUME_URL="https://x/r.pdf"))
+        self.assertIn("offer_booking", names)
+        self.assertIn("offer_resume", names)
+
+    def test_booking_uses_the_configured_url_only(self):
+        tools = self.build(BOOKING_URL="https://cal.example/p")
+        tools["offer_booking"]()
+        self.assertEqual(self.emitted[0][1]["url"], "https://cal.example/p")
+
+    def test_show_projects_emits_known_cards_only(self):
+        tools = self.build()
+        result = tools["show_projects"](["jarvis", "not-a-project", "jarvis"])
+        self.assertEqual(result, {"shown": ["Jarvis"]})
+        event, data = self.emitted[0]
+        self.assertEqual(event, "cards")
+        self.assertEqual([c["id"] for c in data["cards"]], ["jarvis"])
+
+    def test_show_projects_rejects_unknown_ids(self):
+        result = self.build()["show_projects"](["nope"])
+        self.assertIn("valid_ids", result)
+        self.assertEqual(self.emitted, [])
+
+    def test_project_ids_are_listed_for_the_model(self):
+        self.assertIn("jarvis", self.build()["show_projects"].__doc__)
+
+    def test_github_activity_is_summarized_and_cached(self):
+        with patch("chat.tools.github_get", side_effect=GITHUB_FIXTURES.get) as get:
+            tools = self.build()
+            first = tools["get_github_activity"]()
+            second = tools["get_github_activity"]()
+        self.assertEqual(first, second)
+        self.assertEqual(get.call_count, 2)  # repos + commits, then served from cache
+        repo = first["repositories"][0]
+        self.assertEqual(repo["repo"], "aurora-agent")
+        self.assertEqual(repo["recent_commits"][0]["message"], "feat: stream replies")
+        self.assertEqual(len(first["repositories"]), 1)  # forks are skipped
+
+    def test_github_failure_is_reported_not_raised(self):
+        import urllib.error
+
+        with patch("chat.tools.github_get", side_effect=urllib.error.URLError("down")):
+            result = self.build()["get_github_activity"]()
+        self.assertIn("error", result)
+
+
+@override_settings(GEMINI_API_KEY="test-key")
+class ToolEventTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client_mock = MagicMock()
+        patcher = patch("chat.views.get_client", return_value=self.client_mock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def config(self, method):
+        return getattr(self.client_mock.models, method).call_args.kwargs["config"]
+
+    def test_tools_are_passed_with_a_call_budget(self):
+        self.client_mock.models.generate_content.return_value = SimpleNamespace(text="ok")
+        self.client.post("/api/ask/", {"message": "hi"}, content_type="application/json")
+        config = self.config("generate_content")
+        self.assertIn("show_projects", [t.__name__ for t in config.tools])
+        self.assertEqual(config.automatic_function_calling.maximum_remote_calls, 3)
+
+    def test_stream_forwards_cards_between_chunks(self):
+        def fake_stream(model, contents, config):
+            yield chunk(None)  # the model's function call
+            show = next(t for t in config.tools if t.__name__ == "show_projects")
+            show(["jarvis"])  # what automatic function calling would run
+            yield chunk("Here it is.")
+
+        self.client_mock.models.generate_content_stream.side_effect = fake_stream
+        res = self.client.post(
+            "/api/ask/stream/", {"message": "show jarvis"}, content_type="application/json"
+        )
+        names = [e for e, _ in AskStreamTests.events(res)]
+        self.assertEqual(names, ["sources", "cards", "delta", "done"])
+
+    def test_json_endpoint_returns_cards_and_actions(self):
+        def fake_generate(model, contents, config):
+            next(t for t in config.tools if t.__name__ == "show_projects")(["aurora"])
+            return SimpleNamespace(text="See below.")
+
+        self.client_mock.models.generate_content.side_effect = fake_generate
+        res = self.client.post(
+            "/api/ask/", {"message": "projects"}, content_type="application/json"
+        )
+        body = res.json()
+        self.assertEqual([c["id"] for c in body["cards"]], ["aurora"])
+        self.assertEqual(body["actions"], [])
 
 
 KNOWLEDGE_FIXTURES = {
