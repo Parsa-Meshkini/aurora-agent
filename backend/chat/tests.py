@@ -1,3 +1,120 @@
-from django.test import TestCase
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
-# Create your tests here.
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+
+
+@override_settings(GEMINI_API_KEY="test-key")
+class AskTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client_mock = MagicMock()
+        self.client_mock.models.generate_content.return_value = SimpleNamespace(text="Hi there!")
+        patcher = patch("chat.views.get_client", return_value=self.client_mock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def post(self, body):
+        return self.client.post("/api/ask/", body, content_type="application/json")
+
+    def test_returns_reply(self):
+        res = self.post({"message": "Who is Parsa?"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json(), {"reply": "Hi there!"})
+
+    def test_sends_history_and_preserves_case(self):
+        self.post(
+            {
+                "message": "And his GitHub?",
+                "history": [
+                    {"role": "user", "content": "Who is Parsa?"},
+                    {"role": "assistant", "content": "A CS student."},
+                ],
+            }
+        )
+        contents = self.client_mock.models.generate_content.call_args.kwargs["contents"]
+        self.assertEqual([c.role for c in contents], ["user", "model", "user"])
+        self.assertEqual(contents[-1].parts[0].text, "And his GitHub?")
+
+    def test_rejects_empty_message(self):
+        res = self.post({"message": "   "})
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()["error"], "invalid_request")
+
+    def test_rejects_overlong_message(self):
+        res = self.post({"message": "x" * 2001})
+        self.assertEqual(res.status_code, 400)
+
+    def test_upstream_failure_is_json_502(self):
+        self.client_mock.models.generate_content.side_effect = RuntimeError("boom")
+        res = self.post({"message": "hello"})
+        self.assertEqual(res.status_code, 502)
+        self.assertEqual(res.json()["error"], "upstream_error")
+
+    @override_settings(GEMINI_API_KEY="")
+    def test_missing_key_is_503(self):
+        res = self.post({"message": "hello"})
+        self.assertEqual(res.status_code, 503)
+
+    def test_burst_rate_limit(self):
+        for _ in range(10):
+            self.assertEqual(self.post({"message": "hi"}).status_code, 200)
+        self.assertEqual(self.post({"message": "hi"}).status_code, 429)
+
+    def test_get_not_allowed(self):
+        self.assertEqual(self.client.get("/api/ask/").status_code, 405)
+
+    @override_settings(CHAT_GLOBAL_DAILY_LIMIT=2)
+    def test_global_daily_budget(self):
+        self.assertEqual(self.post({"message": "a"}).status_code, 200)
+        self.assertEqual(self.post({"message": "b"}).status_code, 200)
+        res = self.post({"message": "c"})
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(res.json()["error"], "busy")
+        self.assertEqual(self.client_mock.models.generate_content.call_count, 2)
+
+    def test_gemini_quota_error_is_busy(self):
+        from google.genai import errors
+
+        self.client_mock.models.generate_content.side_effect = errors.ClientError(
+            429, {"error": {"message": "quota", "status": "RESOURCE_EXHAUSTED"}}
+        )
+        res = self.post({"message": "hello"})
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(res.json()["error"], "busy")
+
+    def test_history_is_trimmed_to_budget(self):
+        history = [{"role": "user", "content": "x" * 3900}] * 10
+        self.post({"message": "latest", "history": history})
+        contents = self.client_mock.models.generate_content.call_args.kwargs["contents"]
+        sent_history_chars = sum(len(c.parts[0].text) for c in contents[:-1])
+        self.assertLessEqual(sent_history_chars, 12000)
+        self.assertEqual(contents[-1].parts[0].text, "latest")
+
+    def test_rejects_oversized_body(self):
+        res = self.client.post(
+            "/api/ask/", '{"message": "' + "x" * 70000 + '"}', content_type="application/json"
+        )
+        self.assertIn(res.status_code, (400, 413))
+
+    def test_security_headers(self):
+        res = self.post({"message": "hi"})
+        self.assertIn("frame-ancestors 'none'", res["Content-Security-Policy"])
+        self.assertEqual(res["Cache-Control"], "no-store")
+        self.assertEqual(res["X-Frame-Options"], "DENY")
+
+
+class PersonaTests(TestCase):
+    def test_uses_current_email(self):
+        from chat.persona import SYSTEM_INSTRUCTION
+
+        self.assertIn("parsa@parsameshkini.com", SYSTEM_INSTRUCTION)
+        self.assertNotIn("gmail", SYSTEM_INSTRUCTION)
+
+
+class HealthTests(TestCase):
+    def test_health(self):
+        res = self.client.get("/api/health/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["status"], "ok")

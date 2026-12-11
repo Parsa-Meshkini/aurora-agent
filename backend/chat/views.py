@@ -1,64 +1,160 @@
-from django.shortcuts import render
-from django.views.decorators.csrf import csrf_exempt
-from rest_framework.decorators import api_view
+import logging
+from datetime import UTC, datetime
+
+from django.conf import settings
+from django.core.cache import cache
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types
+from rest_framework import serializers, status
+from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
-from dotenv import load_dotenv
-import google.generativeai as genai
-import os
+from rest_framework.throttling import AnonRateThrottle
 
-# Load environment variables and configure Gemini
-load_dotenv()
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+from .persona import SYSTEM_INSTRUCTION
 
-# =========================
-# 💬 AURORA - Custom AI Agent
-# =========================
-@csrf_exempt
-@api_view(['POST'])
-def chat_with_ai(request):
+logger = logging.getLogger(__name__)
+
+MAX_MESSAGE_CHARS = 2000
+MAX_TURN_CHARS = 4000
+MAX_HISTORY_TURNS = 12
+MAX_HISTORY_CHARS = 12000
+
+_client = None
+
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = genai.Client(
+            api_key=settings.GEMINI_API_KEY,
+            http_options=types.HttpOptions(timeout=settings.GEMINI_TIMEOUT_SECONDS * 1000),
+        )
+    return _client
+
+
+def consume_global_budget():
+    """Count one Gemini call against the site-wide daily cap; False once it's spent.
+
+    Done in the view (not as a DRF throttle) so requests already rejected by the
+    per-IP throttles don't eat into everyone else's budget.
+    """
+    key = f"chat:global:{datetime.now(UTC).date().isoformat()}"
+    cache.add(key, 0, timeout=26 * 3600)
     try:
-        user_message = request.data.get("message", "").strip().lower()
+        used = cache.incr(key)
+    except ValueError:  # expired between add() and incr()
+        cache.set(key, 1, timeout=26 * 3600)
+        used = 1
+    return used <= settings.CHAT_GLOBAL_DAILY_LIMIT
 
-        if not user_message:
-            return Response({"reply": "Please enter a message."}, status=400)
 
-        # --- Custom personality / FAQ responses ---
-        custom_responses = {
-            "who are you": "I’m Aurora — Parsa Meshkini’s personal AI assistant. I help answer questions about him, his work, and his portfolio.",
-            "what are you": "I’m Aurora, an AI assistant created by Parsa Meshkini to represent him online.",
-            "who is parsa": "Parsa Meshkini is a Computer Science student at York University with a strong passion for web development, design, and artificial intelligence.",
-            "tell me about parsa": "Parsa Meshkini is a Computer Science student at York University, skilled in Python, Django, React, and AI technologies.",
-            "what does parsa study": "Parsa is studying Computer Science at York University in Toronto, Canada.",
-            "where does parsa live": "Parsa currently lives in Toronto, Canada.",
-            "what is aurora": "Aurora is an AI assistant created by Parsa Meshkini. My purpose is to represent him and make his digital presence more interactive.",
-            "how can i contact parsa": "You can contact Parsa via email at pameshkini@gmail.com or through his website at www.parsameshkini.com.",
-            "what can you do": "I can answer questions about Parsa, his projects, and his portfolio — or just chat with you if you want to talk about tech and creativity!",
-        }
+def trim_history(history):
+    """Keep the most recent turns that fit the character budget."""
+    kept, total = [], 0
+    for turn in reversed(history[-MAX_HISTORY_TURNS:]):
+        total += len(turn["content"])
+        if total > MAX_HISTORY_CHARS:
+            break
+        kept.append(turn)
+    return kept[::-1]
 
-        # Match custom replies by keyword
-        for key, reply in custom_responses.items():
-            if key in user_message:
-                return Response({"reply": reply})
 
-        # --- Fallback to Gemini API ---
-        model = genai.GenerativeModel("gemini-2.5-flash")
-        context = (
-            "You are Aurora, a helpful and polite AI assistant built by Parsa Meshkini. "
-            "If the user asks about Parsa, respond as his personal assistant. "
-            "If they ask about you, introduce yourself as Aurora. "
-            "Keep responses short, warm, and conversational."
+class BurstThrottle(AnonRateThrottle):
+    scope = "chat_burst"
+
+
+class DailyThrottle(AnonRateThrottle):
+    scope = "chat_daily"
+
+
+class TurnSerializer(serializers.Serializer):
+    role = serializers.ChoiceField(choices=["user", "assistant"])
+    content = serializers.CharField(max_length=MAX_TURN_CHARS, trim_whitespace=True)
+
+
+class AskSerializer(serializers.Serializer):
+    message = serializers.CharField(max_length=MAX_MESSAGE_CHARS, trim_whitespace=True)
+    history = TurnSerializer(many=True, required=False, default=list, max_length=50)
+
+
+@api_view(["GET"])
+def health(request):
+    return Response({"status": "ok", "model_configured": bool(settings.GEMINI_API_KEY)})
+
+
+@api_view(["POST"])
+@throttle_classes([BurstThrottle, DailyThrottle])
+def ask(request):
+    payload = AskSerializer(data=request.data)
+    if not payload.is_valid():
+        return Response(
+            {"error": "invalid_request", "detail": payload.errors},
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
-        full_prompt = f"{context}\nUser: {user_message}\nAurora:"
-
-        response = model.generate_content(full_prompt)
-        answer = (
-            response.text
-            if hasattr(response, "text") and response.text
-            else "Sorry, I didn’t understand that."
+    if not settings.GEMINI_API_KEY:
+        logger.error("GEMINI_API_KEY is not configured")
+        return Response(
+            {"error": "unavailable", "detail": "Aurora isn't configured yet."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-        return Response({"reply": answer})
+    if not consume_global_budget():
+        logger.warning("Global daily Gemini budget exhausted")
+        return Response(
+            {
+                "error": "busy",
+                "detail": "Aurora has hit today's message limit. Please come back tomorrow.",
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
-    except Exception as e:
-        return render(request, "404.html", status=404)
+    history = trim_history(payload.validated_data["history"])
+    contents = [
+        types.Content(
+            role="model" if turn["role"] == "assistant" else "user",
+            parts=[types.Part(text=turn["content"])],
+        )
+        for turn in history
+    ]
+    contents.append(
+        types.Content(role="user", parts=[types.Part(text=payload.validated_data["message"])])
+    )
+
+    try:
+        response = get_client().models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_INSTRUCTION,
+                temperature=0.7,
+                max_output_tokens=800,
+            ),
+        )
+        reply = (response.text or "").strip()
+    except genai_errors.APIError as exc:
+        if exc.code == 429:
+            logger.warning("Gemini quota exceeded")
+            return Response(
+                {
+                    "error": "busy",
+                    "detail": "Aurora is busy right now. Try again in a minute.",
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        logger.exception("Gemini API error")
+        return Response(
+            {"error": "upstream_error", "detail": "Aurora couldn't reach its model. Try again."},
+            status=status.HTTP_502_BAD_GATEWAY,
+        )
+    except Exception:
+        logger.exception("Gemini request failed")
+        return Response(
+            {"error": "upstream_error", "detail": "Aurora couldn't reach its model. Try again."},
+            status=status.HTTP_502_BAD_GATEWAY,
+        )
+
+    if not reply:
+        reply = "Sorry, I don't have an answer for that one."
+    return Response({"reply": reply})
