@@ -33,8 +33,18 @@ export default function App() {
     abortRef.current = controller;
     let received = "";
     let sources = [];
-    const updateReply = (patch) =>
-      setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, ...patch } : m)));
+    let started = false;
+    const updateReply = (update) =>
+      setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, ...update(m) } : m)));
+    // The reply appears with whatever arrives first: text, cards or a button.
+    const ensureReply = () => {
+      if (started) return;
+      started = true;
+      setMessages((prev) => [
+        ...prev,
+        { id: replyId, role: "assistant", content: "", sources, cards: [], actions: [], streaming: true },
+      ]);
+    };
 
     try {
       await askStream(text, history, {
@@ -43,21 +53,24 @@ export default function App() {
           sources = list;
         },
         onDelta: (chunk) => {
-          if (!received) {
-            setMessages((prev) => [
-              ...prev,
-              { id: replyId, role: "assistant", content: "", sources, streaming: true },
-            ]);
-          }
+          ensureReply();
           received += chunk;
-          updateReply({ content: received });
+          updateReply(() => ({ content: received }));
+        },
+        onCards: (cards) => {
+          ensureReply();
+          updateReply((m) => ({ cards: [...m.cards, ...cards] }));
+        },
+        onAction: (action) => {
+          ensureReply();
+          updateReply((m) => ({ actions: [...m.actions, action] }));
         },
       });
-      updateReply({ streaming: false });
+      updateReply(() => ({ streaming: false }));
     } catch (err) {
       if (err.name === "AbortError") {
         // Keep whatever arrived before Stop was pressed.
-        updateReply({ streaming: false });
+        updateReply(() => ({ streaming: false }));
       } else {
         setMessages((prev) => prev.filter((m) => m.id !== replyId));
         setError({ message: err.message, retryText: text, priorMessages });
@@ -138,6 +151,8 @@ export default function App() {
                     key={m.id}
                     content={m.content}
                     sources={m.sources}
+                    cards={m.cards}
+                    actions={m.actions}
                     streaming={m.streaming}
                   />
                 )
