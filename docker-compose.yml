@@ -1,0 +1,27 @@
+services:
+  aurora:
+    build: .
+    image: aurora-agent:latest
+    container_name: aurora
+    restart: unless-stopped
+    env_file: backend/.env
+    # Bound to localhost only; nginx on the host terminates TLS and proxies here.
+    ports:
+      - "127.0.0.1:8020:8000"
+    # Hardening: immutable filesystem, no privilege escalation, no Linux capabilities.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Resource ceilings so a runaway process can't take the host down.
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

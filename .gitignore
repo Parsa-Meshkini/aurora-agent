@@ -23,3 +23,8 @@ staticfiles/
 # Node / React
 /frontend/node_modules/
 /frontend/build/
+
+# Local tooling
+.venv/
+/frontend/dist/
+.ui-evidence/
