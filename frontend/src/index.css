@@ -93,6 +93,18 @@ body {
 }
 .prose-aurora a.citation:hover { background: rgb(var(--aurora) / 0.22); }
 .prose-aurora strong { font-weight: 600; color: rgb(var(--fg)); }
+.prose-aurora h1,
+.prose-aurora h2,
+.prose-aurora h3,
+.prose-aurora h4 {
+  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-weight: 600;
+  color: rgb(var(--fg));
+  letter-spacing: -0.01em;
+}
+.prose-aurora h1, .prose-aurora h2 { font-size: 1.15em; }
+.prose-aurora h3, .prose-aurora h4 { font-size: 1.02em; }
+.prose-aurora > * + :is(h1, h2, h3, h4) { margin-top: 1.25em; }
 .prose-aurora code {
   font-size: 0.875em;
   background: rgb(var(--raised));

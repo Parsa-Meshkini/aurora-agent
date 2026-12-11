@@ -9,11 +9,15 @@ import { askStream } from "./lib/api";
 let nextId = 0;
 const makeId = () => ++nextId;
 
+// Matches the API's per-turn limit; a pasted job description can be longer.
+const MAX_HISTORY_TURN_CHARS = 4000;
+
 export default function App() {
   const [messages, setMessages] = useState([]); // { id, role: "user" | "assistant", content }
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null); // { message, retryText }
+  const [error, setError] = useState(null); // { message, retryText, priorMessages, mode }
+  const [mode, setMode] = useState("chat"); // "chat" | "job_match"
   const composerRef = useRef(null);
   const abortRef = useRef(null);
   const bottomRef = useRef(null);
@@ -22,12 +26,16 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy, error]);
 
-  async function send(text, priorMessages = messages) {
+  async function send(text, priorMessages = messages, sendMode = "chat") {
     setError(null);
     setBusy(true);
-    const history = priorMessages.map(({ role, content }) => ({ role, content }));
+    const history = priorMessages.map(({ role, content }) => ({
+      role,
+      content: content.slice(0, MAX_HISTORY_TURN_CHARS),
+    }));
     const replyId = makeId();
-    setMessages([...priorMessages, { id: makeId(), role: "user", content: text }]);
+    const kind = sendMode === "job_match" ? "job" : "text";
+    setMessages([...priorMessages, { id: makeId(), role: "user", content: text, kind }]);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -48,6 +56,7 @@ export default function App() {
 
     try {
       await askStream(text, history, {
+        mode: sendMode,
         signal: controller.signal,
         onSources: (list) => {
           sources = list;
@@ -73,7 +82,7 @@ export default function App() {
         updateReply(() => ({ streaming: false }));
       } else {
         setMessages((prev) => prev.filter((m) => m.id !== replyId));
-        setError({ message: err.message, retryText: text, priorMessages });
+        setError({ message: err.message, retryText: text, priorMessages, mode: sendMode });
       }
     } finally {
       abortRef.current = null;
@@ -88,16 +97,25 @@ export default function App() {
 
   function submitDraft(text) {
     setDraft("");
-    send(text);
+    // A job match is a one-off; follow-up questions go back to normal chat.
+    setMode("chat");
+    send(text, messages, mode);
   }
 
   function retry() {
     // Drop the failed user turn, then resend it.
-    send(error.retryText, error.priorMessages);
+    send(error.retryText, error.priorMessages, error.mode);
+  }
+
+  function startJobMatch() {
+    setMode("job_match");
+    setDraft("");
+    composerRef.current?.focus();
   }
 
   function newChat() {
     stop();
+    setMode("chat");
     setMessages([]);
     setError(null);
     setDraft("");
@@ -140,12 +158,12 @@ export default function App() {
       <main className="relative z-10 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-3xl flex-col px-4">
           {isEmpty ? (
-            <EmptyState onPick={(text) => send(text)} />
+            <EmptyState onPick={(text) => send(text)} onJobMatch={startJobMatch} />
           ) : (
             <div className="flex flex-col gap-6 py-8" aria-live="polite" aria-busy={busy}>
               {messages.map((m) =>
                 m.role === "user" ? (
-                  <UserMessage key={m.id} content={m.content} />
+                  <UserMessage key={m.id} content={m.content} kind={m.kind} />
                 ) : (
                   <AssistantMessage
                     key={m.id}
@@ -167,7 +185,16 @@ export default function App() {
 
       <footer className="relative z-10 bg-gradient-to-t from-ink via-ink to-ink/0 pb-[max(env(safe-area-inset-bottom),12px)] pt-2">
         <div className="mx-auto max-w-3xl px-4">
-          <Composer ref={composerRef} value={draft} onChange={setDraft} onSubmit={submitDraft} onStop={stop} busy={busy} />
+          <Composer
+            ref={composerRef}
+            value={draft}
+            onChange={setDraft}
+            onSubmit={submitDraft}
+            onStop={stop}
+            busy={busy}
+            mode={mode}
+            onModeChange={setMode}
+          />
           <p className="mt-2 text-center text-xs text-muted">
             Aurora can make mistakes. Powered by Google Gemini.
           </p>
