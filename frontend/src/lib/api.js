@@ -71,10 +71,11 @@ async function* readEvents(body) {
 }
 
 /**
- * Stream a reply. Calls onDelta(text) for each chunk and resolves with the
- * final event's data once the reply is complete. Abort with `signal`.
+ * Stream a reply. Calls onSources(list) once, onDelta(text) for each chunk,
+ * and resolves with the final event's data once the reply is complete.
+ * Abort with `signal`.
  */
-export async function askStream(message, history, { onDelta, signal } = {}) {
+export async function askStream(message, history, { onSources, onDelta, signal } = {}) {
   let res;
   try {
     res = await post("/api/ask/stream/", { message, history }, signal);
@@ -87,6 +88,7 @@ export async function askStream(message, history, { onDelta, signal } = {}) {
   try {
     for await (const { event, data } of readEvents(res.body)) {
       if (event === "delta") onDelta?.(data.text);
+      else if (event === "sources") onSources?.(data.sources ?? []);
       else if (event === "done") return data;
       else if (event === "error") {
         throw new AskError("unavailable", data.detail || "Aurora lost its train of thought. Try again.");

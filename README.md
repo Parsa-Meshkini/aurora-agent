@@ -64,7 +64,7 @@ with layered rate limits and a daily spend cap on model calls.
 | --- | --- |
 | 🌌 **Live aurora sky** | A canvas-rendered northern-lights scene (curtains, rays, stars, horizon) at ~30 fps. It reacts to the chat, breathing while Aurora thinks and flaring while a reply streams in. It pauses in background tabs and stays still for `prefers-reduced-motion`. |
 | 💬 **Natural conversation** | Replies stream in word by word (with a Stop button), multi-turn context, suggested starter questions, GitHub-flavoured Markdown replies, and clear error and rate-limit states with one-click retry. |
-| 🎯 **Grounded answers** | A single editable persona file defines what Aurora knows. It won't reveal its instructions or speak on Parsa's behalf. |
+| 🎯 **Grounded, cited answers** | Aurora searches a knowledge base built from Parsa's project READMEs and cites what it used, with clickable source chips. A persona file sets the ground rules: no invented facts, no leaked instructions, never speaking on Parsa's behalf. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
 | ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
 | 📦 **One-image deploy** | The React build is served by Django and WhiteNoise from the same origin, so there's no CORS and only one container to run. |
@@ -100,10 +100,12 @@ aurora-agent/
 ├── backend/
 │   ├── aurora_backend/        # settings, URLs, WSGI
 │   └── chat/
-│       ├── persona.py         # what Aurora knows about Parsa (edit me)
+│       ├── persona.py         # profile + ground rules (edit me)
+│       ├── knowledge.py       # BM25 search over backend/knowledge/
 │       ├── views.py           # /api/ask/ and /api/health/
 │       ├── middleware.py      # security headers (CSP etc.)
 │       └── tests.py
+├── backend/knowledge/         # sources Aurora searches and cites (Markdown)
 ├── frontend/
 │   ├── public/                # icons, manifest, social preview
 │   └── src/
@@ -153,6 +155,26 @@ edit [`backend/chat/persona.py`](backend/chat/persona.py), then swap the
 suggested questions in [`EmptyState.jsx`](frontend/src/components/EmptyState.jsx)
 and the branding in `frontend/public/`.
 
+## Knowledge base
+
+Aurora answers questions about Parsa's work from Markdown files in
+[`backend/knowledge/`](backend/knowledge/). For each question:
+
+1. A small BM25 index (pure Python, no extra services or API calls) finds the
+   most relevant sections. The previous question is included, so follow-ups like
+   *"what does it use for calls?"* still find the right project.
+2. Those passages are added to the system prompt as numbered sources.
+3. Gemini cites them inline (`[1]`), and the UI turns each citation into a link
+   and lists the sources it used under the reply.
+
+```bash
+python manage.py sync_knowledge          # refresh from every public GitHub README
+python manage.py sync_knowledge Jarvis   # or just one repo
+```
+
+To add a résumé, project write-ups or anything else, drop a Markdown file in the
+folder with a `title`/`url` header. See [its README](backend/knowledge/README.md).
+
 ## Configuration
 
 All settings come from environment variables in `backend/.env`. See [`.env.example`](backend/.env.example) for a template.
@@ -169,6 +191,7 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 | `CHAT_RATE_BURST` | `10/min` | Per-IP burst limit |
 | `CHAT_RATE_DAILY` | `200/day` | Per-IP daily limit |
 | `CHAT_GLOBAL_DAILY_LIMIT` | `1500` | Site-wide Gemini calls per day (spend cap) |
+| `KNOWLEDGE_DIR` | `backend/knowledge` | Folder of Markdown sources Aurora cites |
 | `NUM_PROXIES` | `1` | Trusted proxy hops used to resolve the client IP |
 | `SECURE_HSTS_SECONDS` | `0` | Turn on only once HTTPS works |
 
@@ -188,7 +211,7 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 
 | Status | Body | Meaning |
 | --- | --- | --- |
-| `200` | `{ "reply": "..." }` | Success |
+| `200` | `{ "reply": "...", "sources": [{ "id": 1, "title": "Jarvis", "url": "..." }] }` | Success; `[n]` markers in the reply refer to `sources` |
 | `400` | `{ "error": "invalid_request" }` | Empty or oversized message |
 | `429` | `{ "detail": "..." }` + `Retry-After` | Per-IP rate limit hit |
 | `502` | `{ "error": "upstream_error" }` | Gemini call failed |
@@ -203,6 +226,9 @@ Same request body and limits as `/api/ask/`, but the reply arrives as
 so the UI can render it word by word:
 
 ```text
+event: sources
+data: {"sources": [{"id": 1, "title": "Jarvis", "url": "https://github.com/..."}]}
+
 event: delta
 data: {"text": "Parsa studies Computer "}
 
@@ -269,7 +295,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 ## Roadmap
 
 - [x] Stream replies token by token (SSE)
-- [ ] Retrieval over real project docs and the résumé, with source citations
+- [x] Retrieval over real project docs, with source citations
 - [ ] Tool use: live GitHub activity, project cards, "book a call"
 - [ ] Conversation sharing links and transcript export
 - [ ] Privacy-friendly analytics on the questions visitors ask most

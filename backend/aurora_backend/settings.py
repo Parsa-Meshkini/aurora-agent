@@ -145,6 +145,10 @@ GEMINI_TIMEOUT_SECONDS = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "30"))
 # Site-wide ceiling on Gemini calls per UTC day, whatever the number of visitors.
 CHAT_GLOBAL_DAILY_LIMIT = int(os.getenv("CHAT_GLOBAL_DAILY_LIMIT", "1500"))
 
+# Reference material Aurora searches and cites (see chat/knowledge.py).
+KNOWLEDGE_DIR = Path(os.getenv("KNOWLEDGE_DIR", BASE_DIR / "knowledge"))
+GITHUB_USERNAME = os.getenv("GITHUB_USERNAME", "Parsa-Meshkini")
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
