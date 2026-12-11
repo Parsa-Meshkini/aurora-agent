@@ -1,3 +1,8 @@
 from django.urls import path
-from .views import chat_with_ai
-urlpatterns = [ path("ask/", chat_with_ai, name="chat_with_ai"), ]
+
+from .views import ask, health
+
+urlpatterns = [
+    path("ask/", ask, name="ask"),
+    path("health/", health, name="health"),
+]

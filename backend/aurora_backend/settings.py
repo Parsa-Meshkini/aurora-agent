@@ -1,80 +1,95 @@
 import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
-# === Load .env ===
-load_dotenv()
-
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+
+
+def env_list(name, default=""):
+    return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
+
 
 # === Security ===
-SECRET_KEY = os.getenv("SECRET_KEY", "fallback-secret-key")
 DEBUG = os.getenv("DEBUG", "False").lower() in ("true", "1")
 
-ALLOWED_HOSTS = [
-    *[
-        h.strip()
-        for h in os.getenv("ALLOWED_HOSTS", "").split(",")
-        if h.strip()
-    ],
-    "aurora-agent-1.onrender.com",
-    "localhost",
-    "127.0.0.1",
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("SECRET_KEY must be set when DEBUG is off.")
+    SECRET_KEY = "dev-only-insecure-key"  # noqa: S105 - DEBUG-only fallback
+
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
+
+# Same-origin in production (Django serves the built frontend), so CORS is only
+# needed for the Vite dev server.
+CORS_ALLOWED_ORIGINS = env_list(
+    "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+)
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+
+# Running behind nginx/Caddy which terminates TLS.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+# Only set once HTTPS is confirmed working (production: 31536000).
+SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0"))
+
+SILENCED_SYSTEM_CHECKS = [
+    # No cookies, sessions or logins: the JSON API has nothing for CSRF to protect.
+    "security.W003",
+    # nginx redirects HTTP to HTTPS before requests reach Django.
+    "security.W008",
 ]
+
+# Chat payloads are tiny; reject anything large before parsing.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024
 
 # === Installed Apps ===
 INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
     "django.contrib.contenttypes",
-    "django.contrib.sessions",
-    "django.contrib.messages",
+    "django.contrib.auth",
     "django.contrib.staticfiles",
-
     # Third-party
     "rest_framework",
     "corsheaders",
-
     # Local
     "chat",
 ]
 
 # === Middleware ===
 MIDDLEWARE = [
-    "corsheaders.middleware.CorsMiddleware",      # ✅ MUST GO FIRST
-    "django.middleware.common.CommonMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "chat.middleware.SecurityHeadersMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.common.CommonMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-# === URLs ===
 ROOT_URLCONF = "aurora_backend.urls"
 
-# === Templates ===
+# === Frontend build (served by Django + WhiteNoise) ===
+FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist"))
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [os.path.join(BASE_DIR, "../../frontend/build")],
+        "DIRS": [FRONTEND_DIST],
         "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.debug",
-                "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
-            ],
-        },
+        "OPTIONS": {"context_processors": ["django.template.context_processors.request"]},
     },
 ]
 
 WSGI_APPLICATION = "aurora_backend.wsgi.application"
 
-# === Database ===
+# No models are stored; SQLite only satisfies contrib apps.
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
@@ -82,57 +97,52 @@ DATABASES = {
     }
 }
 
-# === Password Validation ===
-AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
-]
-
-# === Internationalization ===
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
-# === Static Files for Render ===
+# === Static Files ===
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STATICFILES_DIRS = [os.path.join(BASE_DIR, "../../frontend/build/static")]
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+STORAGES = {
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+# Serves dist/ at the site root (/assets/*, favicon, logo, ...).
+WHITENOISE_ROOT = FRONTEND_DIST if FRONTEND_DIST.exists() else None
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/"
 
-# === ✅ CORS SETTINGS (CLEAN + CORRECT) ===
-
-# Frontend URL
-FRONTEND_URL = "https://www.chat.parsameshkini.com"
-
-CORS_ALLOWED_ORIGINS = [
-    "https://aurora-agent-2.onrender.com",
-    "https://www.chat.parsameshkini.com",
-    "https://chat.parsameshkini.com",
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-]
-
-CSRF_TRUSTED_ORIGINS = [
-    "https://aurora-agent-2.onrender.com",
-    "https://www.chat.parsameshkini.com",
-    "https://chat.parsameshkini.com",
-]
-
-CORS_ALLOW_CREDENTIALS = True
-
-
-# === Default PK ===
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # === DRF ===
 REST_FRAMEWORK = {
-    "DEFAULT_RENDERER_CLASSES": [
-        "rest_framework.renderers.JSONRenderer",
-    ],
-    "DEFAULT_PARSER_CLASSES": [
-        "rest_framework.parsers.JSONParser",
-    ],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": [],
+    "UNAUTHENTICATED_USER": None,
+    "DEFAULT_THROTTLE_RATES": {
+        "chat_burst": os.getenv("CHAT_RATE_BURST", "10/min"),
+        "chat_daily": os.getenv("CHAT_RATE_DAILY", "200/day"),
+    },
+    # One reverse proxy in front: trust the last X-Forwarded-For hop.
+    "NUM_PROXIES": int(os.getenv("NUM_PROXIES", "1")),
+}
+
+# In-process cache holds rate-limit counters; gunicorn runs a single worker so
+# every thread shares it. Counters reset when the container restarts.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# === Gemini ===
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_TIMEOUT_SECONDS = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "30"))
+# Site-wide ceiling on Gemini calls per UTC day, whatever the number of visitors.
+CHAT_GLOBAL_DAILY_LIMIT = int(os.getenv("CHAT_GLOBAL_DAILY_LIMIT", "1500"))
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
 }
