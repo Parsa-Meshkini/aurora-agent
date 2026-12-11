@@ -32,17 +32,21 @@ export default function App() {
     const controller = new AbortController();
     abortRef.current = controller;
     let received = "";
+    let sources = [];
     const updateReply = (patch) =>
       setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, ...patch } : m)));
 
     try {
       await askStream(text, history, {
         signal: controller.signal,
+        onSources: (list) => {
+          sources = list;
+        },
         onDelta: (chunk) => {
           if (!received) {
             setMessages((prev) => [
               ...prev,
-              { id: replyId, role: "assistant", content: "", streaming: true },
+              { id: replyId, role: "assistant", content: "", sources, streaming: true },
             ]);
           }
           received += chunk;
@@ -130,7 +134,12 @@ export default function App() {
                 m.role === "user" ? (
                   <UserMessage key={m.id} content={m.content} />
                 ) : (
-                  <AssistantMessage key={m.id} content={m.content} streaming={m.streaming} />
+                  <AssistantMessage
+                    key={m.id}
+                    content={m.content}
+                    sources={m.sources}
+                    streaming={m.streaming}
+                  />
                 )
               )}
               {busy && !streaming && <TypingIndicator />}
