@@ -1,146 +1,165 @@
 <p align="center">
-  <img src="frontend/public/aurora-banner.png" width="100%" />
+  <img src=".github/assets/banner.png" alt="Aurora — Parsa Meshkini's AI assistant" width="100%" />
 </p>
-
-<h1 align="center">🌌 Aurora — Personal AI Assistant</h1>
 
 <p align="center">
-  <img src="frontend/public/aurora-logo.png" width="140" />
+  <a href="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/ci.yml"><img src="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
+  <img src="https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" />
+  <img src="https://img.shields.io/badge/django-5.2-092E20?logo=django&logoColor=white" alt="Django 5.2" />
+  <img src="https://img.shields.io/badge/react-18-61DAFB?logo=react&logoColor=black" alt="React 18" />
 </p>
-
-<p align="center">Created by <strong>Parsa Meshkini</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Status-Online-brightgreen?style=flat-square" />
-  <img src="https://img.shields.io/badge/Frontend-Live-blue?style=flat-square" />
-  <img src="https://img.shields.io/badge/Backend-API-success?style=flat-square" />
-  <img src="https://img.shields.io/badge/Uptime-Automated-lightgrey?style=flat-square" />
+  <b><a href="https://aurora.parsameshkini.com">aurora.parsameshkini.com</a></b>
 </p>
 
----
+Aurora is the AI assistant on Parsa Meshkini's website. Visitors can ask about
+his background, skills and work, or chat about tech in general. Replies come
+from **Google Gemini**, grounded in a short profile
+([`backend/chat/persona.py`](backend/chat/persona.py)) so it doesn't invent
+facts about him.
 
-## 🚀 Live Demo
+## Highlights
 
-### ✅ Frontend (Aurora Chat UI)  
-👉 **https://www.chat.parsameshkini.com**
+- **Live aurora sky.** A canvas-rendered northern-lights backdrop (curtains, rays,
+  stars, horizon) at ~30 fps, paused in background tabs and static for
+  `prefers-reduced-motion`.
+- **Conversational.** Multi-turn context, suggested questions, Markdown replies,
+  clear error and rate-limit states with Retry.
+- **Production-hardened.** Layered rate limits, a site-wide daily cap on model
+  calls, strict security headers, and a locked-down container (see
+  [Production safeguards](#production-safeguards)).
+- **Accessible.** Keyboard navigation, visible focus, `aria-live` replies,
+  16px inputs to avoid iOS zoom.
 
-### ✅ Backend API  
-👉 **https://aurora-agent-1.onrender.com/api/ask/**
+## Architecture
 
----
-
-## 🧠 What Is Aurora?
-
-Aurora is a custom AI assistant designed to represent  
-**Parsa Meshkini** — it answers questions about him, his skills, and his work, while also providing a general conversational interface powered by **Google Gemini 2.5 Flash**.
-
-Aurora includes:
-- Custom personality  
-- Predefined answers for common Parsa-related questions  
-- Live text streaming (ChatGPT-style)  
-- Fully styled responsive UI  
-- Offline-safe GitHub Actions uptime script  
-
----
-
-## 🎨 Aurora Logo
-
-<p align="center">
-  <img src="frontend/public/aurora-logo.png" width="140" />
-</p>
-
----
-
-## ✨ Features
-
-### 🤖 AI Features
-- Google Gemini 2.5 Flash integration  
-- Aurora custom identity  
-- Answers questions about:
-  - Parsa Meshkini  
-  - Studies & background  
-  - Skills (Python, Django, React, AI)  
-  - Portfolio & contact  
-- Smart fallback to full AI model  
-
-### 🖥️ Frontend Features
-- React modern chat layout  
-- Live typing animation (like ChatGPT)  
-- Aurora-themed animated background  
-- Responsive UI for all devices  
-- Message history stays visible  
-- Clean UI with glowing effects  
-
-### 🔧 Backend (Django)
-- High-performance REST API  
-- Clean prompt engineering  
-- Custom logic + Gemini fallback  
-- CORS-secured  
-- Auto-serving on Render  
-
-### 🔄 Keep-Alive Automation
-- GitHub Actions runs every 15 minutes  
-- Pings:
-  - ✅ Backend API  
-  - ✅ Frontend site  
-- Prevents Render free-tier sleep  
-
-
-## 📁 Project Structure
-```text
-aurora-agent/
-│
-├── backend/
-│ ├── aurora_backend/
-│ ├── chat/
-│ ├── requirements.txt
-│ ├── manage.py
-│ └── .env (ignored)
-│
-├── frontend/
-│ ├── src/
-│ ├── public/
-│ ├── package.json
-│ └── .env (ignored)
-│
-└── .github/workflows/
-└── keepalive.yml
+```mermaid
+flowchart LR
+    U[Browser] -->|HTTPS| N[nginx<br/>TLS + edge rate limits]
+    N --> G[gunicorn + Django<br/>Docker container]
+    G -->|static UI| W[WhiteNoise<br/>built React app]
+    G -->|/api/ask/| A[Chat view<br/>validation, throttles,<br/>daily budget]
+    A -->|google-genai| M[(Google Gemini)]
 ```
 
-## ▶️ Running Locally
+One Docker image serves both the API and the built frontend from the same
+origin, so there is no CORS to configure in production.
 
-### Backend
+| Part | Tech |
+| --- | --- |
+| Frontend | React 18, Vite, Tailwind CSS, react-markdown |
+| Backend | Django 5.2, Django REST Framework, `google-genai` |
+| Serving | gunicorn, WhiteNoise, nginx, Docker Compose |
+| Quality | GitHub Actions CI, ruff, Django test suite, Dependabot |
+
+## Project structure
+
+```text
+aurora-agent/
+├── backend/
+│   ├── aurora_backend/      # settings, URLs, WSGI
+│   └── chat/
+│       ├── persona.py       # what Aurora knows about Parsa (edit me)
+│       ├── views.py         # /api/ask/ and /api/health/
+│       ├── middleware.py    # security headers (CSP, etc.)
+│       └── tests.py
+├── frontend/
+│   ├── public/              # icons, manifest, social preview image
+│   └── src/
+│       ├── App.jsx
+│       ├── components/      # AuroraSky, Composer, Message, EmptyState, AuroraMark
+│       └── lib/api.js
+├── deploy/nginx/            # reverse-proxy config for aurora.parsameshkini.com
+├── Dockerfile               # multi-stage: build UI, then Python runtime
+└── docker-compose.yml
+```
+
+## API
+
+`POST /api/ask/`
+
+```json
+{
+  "message": "Who is Parsa?",
+  "history": [
+    { "role": "user", "content": "Hi" },
+    { "role": "assistant", "content": "Hello! I'm Aurora." }
+  ]
+}
+```
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| 200 | `{ "reply": "..." }` | Success |
+| 400 | `{ "error": "invalid_request" }` | Empty or oversized message |
+| 429 | `{ "detail": "..." }` + `Retry-After` | Per-IP rate limit |
+| 502 | `{ "error": "upstream_error" }` | Gemini call failed |
+| 503 | `{ "error": "busy" \| "unavailable" }` | Daily cap reached, Gemini quota, or not configured |
+
+`GET /api/health/` returns `{ "status": "ok", "model_configured": true }`.
+
+## Running locally
+
+```bash
+# Backend (Python 3.12+)
 cd backend
-pip install -r requirements.txt
-python manage.py runserver
+cp .env.example .env          # add your GEMINI_API_KEY
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python manage.py runserver
 
-### Frontenf
+# Frontend (Node 20+), in another terminal. Proxies /api to :8000
 cd frontend
 npm install
-npm start
+npm run dev                   # http://localhost:5173
+```
 
-📬 Contact
+Or run the production image: `docker compose up --build`, then open
+http://127.0.0.1:8020.
 
-Created by Parsa Meshkini
+### Checks
 
-🌐 Website: https://www.parsameshkini.com
+```bash
+cd backend && ruff check . && ruff format --check . && python manage.py test chat
+cd frontend && npm run build
+```
 
-📧 Email: pameshkini@gmail.com
+## Production safeguards
 
-🔗 LinkedIn: https://linkedin.com/in/parsameshkini
+| Layer | Protection |
+| --- | --- |
+| nginx | 30 req/min per IP on `/api/ask/`, 10 req/s site-wide, 20 connections per IP, 64 KB body cap, slow-client timeouts |
+| Django | 10 msg/min and 200/day per IP; site-wide cap of 1,500 Gemini calls/day; 2,000-char messages; history trimmed to 12 turns / 12k chars |
+| Gemini | 30 s timeout; quota errors shown as "busy"; persona refuses to leak its prompt or speak for Parsa |
+| Headers | CSP, HSTS, `X-Frame-Options: DENY`, COOP, Permissions-Policy, `no-store` on API responses |
+| Container | Non-root user, read-only filesystem, all capabilities dropped, 512 MB / 1 CPU limits, rotated logs, healthcheck + auto-restart |
 
-⭐ Future Upgrades
+All limits are adjustable through environment variables (see
+[`backend/.env.example`](backend/.env.example)).
 
-Full chat history
+## Deployment
 
-User accounts
+1. DNS: an `A` record for `aurora` pointing at the server.
+2. On the server, clone the repo and create `backend/.env` from the production
+   block in `backend/.env.example`.
+3. `docker compose up -d --build` (listens on `127.0.0.1:8020`).
+4. Install [`deploy/nginx/aurora.parsameshkini.com.conf`](deploy/nginx/aurora.parsameshkini.com.conf),
+   then `certbot --nginx -d aurora.parsameshkini.com`.
 
-AI voice mode
+Updates: `git pull && docker compose up -d --build`.
 
-Parsa project auto-explanations
+## Contributing & security
 
-Aurora personality modes
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please report vulnerabilities privately
+as described in [SECURITY.md](SECURITY.md).
 
-✅ License
+## Contact
 
-MIT License — feel free to fork and build upon it.
+- Website: https://www.parsameshkini.com
+- Email: parsa@parsameshkini.com
+- LinkedIn: https://linkedin.com/in/parsameshkini
+
+## License
+
+[MIT](LICENSE) © Parsa Meshkini
