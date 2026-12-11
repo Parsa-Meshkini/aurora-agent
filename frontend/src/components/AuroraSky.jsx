@@ -3,6 +3,9 @@ import { useEffect, useRef } from "react";
 // Live northern-lights backdrop: rippling curtains of light with rays fading
 // upward, twinkling stars and a mountain horizon. Rendered at reduced
 // resolution (the soft look is the point) and throttled to ~30 fps.
+//
+// The sky follows the conversation: it brightens and breathes while Aurora is
+// thinking, and flares and moves faster while a reply streams in.
 
 const CURTAINS = [
   // rgb, vertical position (fraction of height), ray height, speed, brightness
@@ -10,6 +13,14 @@ const CURTAINS = [
   { rgb: [56, 210, 248], y: 0.27, ray: 0.2, speed: -0.08, alpha: 0.38 },
   { rgb: [167, 139, 250], y: 0.2, ray: 0.17, speed: 0.06, alpha: 0.32 },
 ];
+
+// How bright and fast the curtains get for each chat state.
+const ACTIVITY = {
+  idle: { energy: 1, pulse: 0 },
+  thinking: { energy: 1.3, pulse: 0.15 },
+  speaking: { energy: 1.65, pulse: 0.05 },
+};
+const EASE = 0.05; // fraction of the gap to the target closed per frame (~1 s)
 
 const RENDER_SCALE = 0.5;
 const FRAME_MS = 1000 / 30;
@@ -47,8 +58,13 @@ const RIDGE = [
   [0.58, 0.84], [0.68, 0.74], [0.79, 0.82], [0.9, 0.78], [1, 0.84],
 ];
 
-export default function AuroraSky() {
+export default function AuroraSky({ activity = "idle" }) {
   const canvasRef = useRef(null);
+  const activityRef = useRef(activity);
+
+  useEffect(() => {
+    activityRef.current = activity;
+  }, [activity]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -58,6 +74,8 @@ export default function AuroraSky() {
     let stars = [];
     let width = 0;
     let height = 0;
+    let energy = 1;
+    let clock = 0; // animation time; runs faster while Aurora is speaking
 
     const resize = () => {
       width = Math.max(1, Math.round(window.innerWidth * RENDER_SCALE));
@@ -67,7 +85,7 @@ export default function AuroraSky() {
       stars = makeStars(Math.round((width * height) / 900));
     };
 
-    const draw = (t) => {
+    const draw = (t, boost = 1) => {
       ctx.globalCompositeOperation = "source-over";
       const sky = ctx.createLinearGradient(0, 0, 0, height);
       sky.addColorStop(0, "#060a12");
@@ -101,9 +119,9 @@ export default function AuroraSky() {
             0.3 * Math.sin(u * 9 - drift * 4 + i * 2) +
             0.2 * Math.sin(u * 23 + drift * 6.5);
           const fade = Math.sin(Math.PI * Math.min(1, Math.max(0, u * 1.05 - 0.025)));
-          const a = c.alpha * Math.max(0, shimmer) * fade;
+          const a = Math.min(1, c.alpha * boost * Math.max(0, shimmer) * fade);
           if (a < 0.01) continue;
-          const rayHeight = height * c.ray * (0.75 + 0.35 * shimmer);
+          const rayHeight = height * c.ray * (0.75 + 0.35 * shimmer) * (0.8 + 0.2 * boost);
           ctx.globalAlpha = a;
           ctx.drawImage(sprite, x, edge - rayHeight, COLUMN, rayHeight * 1.12);
         }
@@ -133,8 +151,14 @@ export default function AuroraSky() {
     const loop = (now) => {
       frame = requestAnimationFrame(loop);
       if (now - last < FRAME_MS) return;
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
       last = now;
-      draw(now / 1000);
+      const target = ACTIVITY[activityRef.current] ?? ACTIVITY.idle;
+      energy += (target.energy - energy) * EASE;
+      clock += dt * (1 + (energy - 1) * 1.2);
+      // Slow breathing pulse while thinking; fades out with the ease.
+      const pulse = target.pulse * Math.sin(now / 320) * (energy - 1);
+      draw(clock, energy + pulse);
     };
     frame = requestAnimationFrame(loop);
 
