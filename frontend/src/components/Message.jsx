@@ -2,9 +2,67 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AuroraMark from "./AuroraMark";
 
-const markdownComponents = {
-  a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
-};
+const CITATION = /(?<![\w\]])\[(\d{1,2})\](?!\()/g;
+
+// Turn "[2]" markers into links the renderer below shows as citation chips.
+function linkCitations(content, sources) {
+  if (!sources.length) return content;
+  const known = new Set(sources.map((s) => String(s.id)));
+  return content.replace(CITATION, (match, n) => (known.has(n) ? `[${n}](#cite-${n})` : match));
+}
+
+function citedSources(content, sources) {
+  const cited = new Set([...content.matchAll(CITATION)].map((m) => Number(m[1])));
+  return sources.filter((s) => cited.has(s.id));
+}
+
+function markdownComponents(sources) {
+  const byId = Object.fromEntries(sources.map((s) => [`#cite-${s.id}`, s]));
+  return {
+    a: ({ node, href, children, ...props }) => {
+      const source = byId[href];
+      if (source) {
+        return (
+          <a
+            href={source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="citation"
+            title={source.title}
+            aria-label={`Source ${source.id}: ${source.title}`}
+          >
+            {source.id}
+          </a>
+        );
+      }
+      return (
+        <a href={href} {...props} target="_blank" rel="noopener noreferrer">
+          {children}
+        </a>
+      );
+    },
+  };
+}
+
+function SourceList({ sources }) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-muted">Sources</span>
+      {sources.map((s) => (
+        <a
+          key={s.id}
+          href={s.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/80 px-2.5 py-1 text-fg/80 transition hover:border-aurora/50 hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora"
+        >
+          <span className="font-medium text-aurora">{s.id}</span>
+          {s.title}
+        </a>
+      ))}
+    </div>
+  );
+}
 
 export function UserMessage({ content }) {
   return (
@@ -25,16 +83,18 @@ function AssistantRow({ children }) {
   );
 }
 
-export function AssistantMessage({ content, streaming = false }) {
+export function AssistantMessage({ content, sources = [], streaming = false }) {
+  const cited = citedSources(content, sources);
   return (
     <AssistantRow>
       <div
         className={`prose-aurora break-words text-[15px] leading-relaxed text-fg/90 ${streaming ? "is-streaming" : ""}`}
       >
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-          {content}
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents(sources)}>
+          {linkCitations(content, sources)}
         </ReactMarkdown>
       </div>
+      {!streaming && cited.length > 0 && <SourceList sources={cited} />}
     </AssistantRow>
   );
 }

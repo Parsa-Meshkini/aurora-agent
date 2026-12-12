@@ -1,5 +1,6 @@
 import json
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from django.conf import settings
@@ -12,7 +13,8 @@ from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
-from .persona import SYSTEM_INSTRUCTION
+from . import knowledge
+from .persona import SYSTEM_INSTRUCTION, with_reference_material
 
 logger = logging.getLogger(__name__)
 
@@ -113,8 +115,17 @@ def upstream_error(exc):
     )
 
 
+@dataclass
+class ChatTurn:
+    """Everything one model call needs, plus the sources to show the visitor."""
+
+    contents: list
+    system_instruction: str
+    sources: list
+
+
 def prepare_chat(request):
-    """Validate the request and spend one unit of budget; returns Gemini contents.
+    """Validate the request, spend one unit of budget and gather sources.
 
     Raises ChatError when the request can't go to the model.
     """
@@ -136,6 +147,7 @@ def prepare_chat(request):
             status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    message = payload.validated_data["message"]
     history = trim_history(payload.validated_data["history"])
     contents = [
         types.Content(
@@ -144,15 +156,19 @@ def prepare_chat(request):
         )
         for turn in history
     ]
-    contents.append(
-        types.Content(role="user", parts=[types.Part(text=payload.validated_data["message"])])
-    )
-    return contents
+    contents.append(types.Content(role="user", parts=[types.Part(text=message)]))
+
+    # Include the previous question so follow-ups ("what stack did it use?")
+    # still find the project being discussed.
+    previous = next((t["content"] for t in reversed(history) if t["role"] == "user"), "")
+    context, sources = knowledge.build_context(knowledge.search(f"{message}\n{previous}"))
+    instruction = with_reference_material(context) if context else SYSTEM_INSTRUCTION
+    return ChatTurn(contents, instruction, sources)
 
 
-def generation_config():
+def generation_config(turn):
     return types.GenerateContentConfig(
-        system_instruction=SYSTEM_INSTRUCTION,
+        system_instruction=turn.system_instruction,
         temperature=0.7,
         max_output_tokens=800,
     )
@@ -167,31 +183,32 @@ def health(request):
 @throttle_classes([BurstThrottle, DailyThrottle])
 def ask(request):
     try:
-        contents = prepare_chat(request)
+        turn = prepare_chat(request)
     except ChatError as exc:
         return exc.as_response()
 
     try:
         response = get_client().models.generate_content(
-            model=settings.GEMINI_MODEL, contents=contents, config=generation_config()
+            model=settings.GEMINI_MODEL, contents=turn.contents, config=generation_config(turn)
         )
         reply = (response.text or "").strip()
     except Exception as exc:
         return upstream_error(exc).as_response()
 
-    return Response({"reply": reply or FALLBACK_REPLY})
+    return Response({"reply": reply or FALLBACK_REPLY, "sources": turn.sources})
 
 
 def sse(event, data):
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-def stream_reply(contents):
-    """Yield the reply as Server-Sent Events: delta*, then done or error."""
+def stream_reply(turn):
+    """Yield the reply as Server-Sent Events: sources, delta*, then done or error."""
+    yield sse("sources", {"sources": turn.sources})
     produced = False
     try:
         chunks = get_client().models.generate_content_stream(
-            model=settings.GEMINI_MODEL, contents=contents, config=generation_config()
+            model=settings.GEMINI_MODEL, contents=turn.contents, config=generation_config(turn)
         )
         for chunk in chunks:
             if chunk.text:
@@ -215,11 +232,11 @@ def ask_stream(request):
     HTTP error status; a failure mid-reply arrives as an `error` event.
     """
     try:
-        contents = prepare_chat(request)
+        turn = prepare_chat(request)
     except ChatError as exc:
         return exc.as_response()
 
-    response = StreamingHttpResponse(stream_reply(contents), content_type="text/event-stream")
+    response = StreamingHttpResponse(stream_reply(turn), content_type="text/event-stream")
     # Tell nginx not to buffer, so tokens reach the browser as they arrive.
     response["X-Accel-Buffering"] = "no"
     return response
