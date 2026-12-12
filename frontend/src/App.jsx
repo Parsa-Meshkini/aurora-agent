@@ -14,6 +14,9 @@ const makeId = () => ++nextId;
 // Matches the API's per-turn limit; a pasted job description can be longer.
 const MAX_HISTORY_TURN_CHARS = 4000;
 
+// Running inside the embed widget's iframe on another site (/embed.js).
+const EMBEDDED = new URLSearchParams(window.location.search).has("embed") && window.parent !== window;
+
 const SHARE_PATH = /^\/s\/([\w-]{6,16})\/?$/;
 
 // A stored shared turn back into the question and reply messages.
@@ -47,11 +50,26 @@ export default function App() {
   );
   const composerRef = useRef(null);
   const abortRef = useRef(null);
-  const bottomRef = useRef(null);
+  const scrollRef = useRef(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    // Scroll only the conversation pane. scrollIntoView would also scroll the
+    // host page when Aurora runs inside the embed widget.
+    const pane = scrollRef.current;
+    if (pane && (messages.length || busy || error)) {
+      pane.scrollTo({ top: pane.scrollHeight, behavior: "smooth" });
+    }
   }, [messages, busy, error]);
+
+  useEffect(() => {
+    if (!EMBEDDED) return undefined;
+    // Let Escape close the widget even though focus is inside this iframe.
+    const onKey = (e) => {
+      if (e.key === "Escape") window.parent.postMessage({ type: "aurora:close" }, "*");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     const id = window.location.pathname.match(SHARE_PATH)?.[1];
@@ -193,7 +211,8 @@ export default function App() {
       <AuroraSky activity={activity} />
 
       <header className="relative z-10 border-b border-line/60 bg-ink/70 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
+        {/* In the widget, leave room for its close button in the top-right corner. */}
+        <div className={`mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 ${EMBEDDED ? "pr-14" : ""}`}>
           <AuroraMark className="h-6 w-6" />
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
             <h1 className="font-display text-lg font-semibold tracking-tight">Aurora</h1>
@@ -209,16 +228,27 @@ export default function App() {
               New chat
             </button>
           )}
-          <a
-            href="https://www.parsameshkini.com"
-            className="rounded-lg border border-line px-3 py-1.5 text-sm text-fg/90 transition hover:border-aurora/40 hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora"
-          >
-            Portfolio
-          </a>
+          {EMBEDDED ? (
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener"
+              className="rounded-lg px-2 py-1.5 text-sm text-muted transition hover:bg-surface hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora"
+            >
+              Open full ↗
+            </a>
+          ) : (
+            <a
+              href="https://www.parsameshkini.com"
+              className="rounded-lg border border-line px-3 py-1.5 text-sm text-fg/90 transition hover:border-aurora/40 hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora"
+            >
+              Portfolio
+            </a>
+          )}
         </div>
       </header>
 
-      <main className="relative z-10 flex-1 overflow-y-auto">
+      <main ref={scrollRef} className="relative z-10 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-3xl flex-col px-4">
           {isEmpty ? (
             <EmptyState onPick={(text) => send(text)} onJobMatch={startJobMatch} />
@@ -246,7 +276,6 @@ export default function App() {
               </div>
             </>
           )}
-          <div ref={bottomRef} />
         </div>
       </main>
 

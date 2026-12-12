@@ -157,6 +157,10 @@ GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
 # Buttons Aurora can offer; each tool is only enabled when its URL is set.
 BOOKING_URL = os.getenv("BOOKING_URL", "")
 RESUME_URL = os.getenv("RESUME_URL", "")
+# Sites allowed to frame the chat page with the embed widget (/embed.js).
+EMBED_ALLOWED_ORIGINS = env_list(
+    "EMBED_ALLOWED_ORIGINS", "https://www.parsameshkini.com,https://parsameshkini.com"
+)
 # Private /insights dashboard: unset means the page and API don't exist.
 INSIGHTS_TOKEN = os.getenv("INSIGHTS_TOKEN", "")
 INSIGHTS_RETENTION_DAYS = int(os.getenv("INSIGHTS_RETENTION_DAYS", "90"))
