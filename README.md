@@ -68,6 +68,7 @@ with layered rate limits and a daily spend cap on model calls.
 | 💼 **Recruiter mode** | Paste a job description and get a fit verdict, requirement-by-requirement evidence from Parsa's projects (cited), honest gaps worth asking about, and a next step. |
 | 🎙️ **Voice** | Ask out loud with the mic button; spoken questions get spoken answers, and any reply has a **Listen** button. Runs entirely in the browser (Web Speech API). |
 | 🔗 **Shareable chats** | One click publishes the conversation at `/s/<id>`. Every reply is HMAC-signed by the server, so a share link can only ever show what Aurora really said. Visitors can continue a shared chat. |
+| 📊 **Private insights** | A token-protected `/insights` dashboard: questions per day, most-asked questions, and the ones Aurora couldn't answer (so you know what to add). Anonymous: no IPs or cookies, 90-day retention. |
 | 🧰 **Agent tools** | Gemini can call tools mid-answer: show project cards, check Parsa's live GitHub activity, and offer **Book a call** / **View résumé** buttons. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
 | ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
@@ -219,6 +220,8 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 | `CHAT_MAX_TOOL_CALLS` | `3` | Tool calls allowed per reply |
 | `DATABASE_PATH` | `backend/db.sqlite3` (`/app/data/aurora.sqlite3` in Docker) | SQLite file for shared chats |
 | `CHAT_RATE_SHARE` | `20/hour` | Per-IP limit on creating share links |
+| `INSIGHTS_TOKEN` | none | Enables `/insights`; generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `INSIGHTS_RETENTION_DAYS` | `90` | Days to keep logged questions |
 | `NUM_PROXIES` | `1` | Trusted proxy hops used to resolve the client IP |
 | `SECURE_HSTS_SECONDS` | `0` | Turn on only once HTTPS works |
 
@@ -284,6 +287,15 @@ rejects any turn whose signature doesn't match, and returns `{ "id", "url": "/s/
 Card and button links are resolved again when a share is opened, never stored
 from the client. Share pages and responses send `X-Robots-Tag: noindex`.
 
+### `GET /api/insights/`
+
+Requires `Authorization: Bearer <INSIGHTS_TOKEN>` (404 when the token isn't
+configured, 401 when it's wrong, 30 attempts per hour). Returns 30-day totals,
+answer rate, average reply time, questions per day, the most-asked questions
+(similar wording grouped), recent questions Aurora couldn't answer, and tool usage.
+Each question is logged with its outcome (`answered`, `unanswered`, `error`,
+`stopped`) but no IP address, user agent or cookie.
+
 ### `GET /api/health/`
 
 ```json
@@ -343,7 +355,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 - [x] Retrieval over real project docs, with source citations
 - [x] Tool use: live GitHub activity, project cards, "book a call", résumé
 - [x] Conversation sharing links
-- [ ] Privacy-friendly analytics on the questions visitors ask most
+- [x] Privacy-friendly analytics on the questions visitors ask most
 - [x] Voice input and spoken replies
 - [ ] Embeddable `<script>` widget for the main portfolio site
 

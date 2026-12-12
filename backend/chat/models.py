@@ -24,3 +24,31 @@ class SharedChat(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class QuestionLog(models.Model):
+    """One question and how it went, for the private insights page.
+
+    Deliberately anonymous: no IP address, user agent or cookie, and rows are
+    deleted after INSIGHTS_RETENTION_DAYS.
+    """
+
+    ANSWERED = "answered"
+    UNANSWERED = "unanswered"  # Aurora said it didn't know
+    ERROR = "error"
+    STOPPED = "stopped"  # the visitor pressed Stop or left mid-reply
+    OUTCOMES = [(o, o) for o in (ANSWERED, UNANSWERED, ERROR, STOPPED)]
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    question = models.CharField(max_length=500)
+    mode = models.CharField(max_length=16, default="chat")
+    outcome = models.CharField(max_length=16, choices=OUTCOMES)
+    sources = models.PositiveSmallIntegerField(default=0)
+    tools = models.JSONField(default=list)
+    latency_ms = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.question[:60]

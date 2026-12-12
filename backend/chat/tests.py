@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 
-from chat.models import SharedChat
+from chat.models import QuestionLog, SharedChat
 
 
 @override_settings(GEMINI_API_KEY="test-key")
@@ -517,6 +517,112 @@ class ShareTests(TestCase):
         ids = {self.share([self.ask(f"q{i}")]).json()["id"] for i in range(3)}
         self.assertEqual(len(ids), 3)
         self.assertTrue(all(len(i) == 12 for i in ids))
+
+
+@override_settings(GEMINI_API_KEY="test-key", INSIGHTS_TOKEN="s3cret-token")
+class InsightsTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client_mock = MagicMock()
+        patcher = patch("chat.views.get_client", return_value=self.client_mock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def ask(self, message, reply="Sure!", **extra):
+        self.client_mock.models.generate_content.return_value = SimpleNamespace(text=reply)
+        return self.client.post(
+            "/api/ask/", {"message": message, **extra}, content_type="application/json"
+        )
+
+    def dashboard(self, token="s3cret-token"):
+        return self.client.get("/api/insights/", HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def test_logs_questions_without_identifying_visitors(self):
+        self.ask("Who is Parsa?", REMOTE_ADDR="203.0.113.7")
+        log = QuestionLog.objects.get()
+        self.assertEqual(
+            (log.question, log.outcome, log.mode), ("Who is Parsa?", "answered", "chat")
+        )
+        stored = " ".join(str(getattr(log, f.name)) for f in QuestionLog._meta.fields)
+        self.assertNotIn("203.0.113.7", stored)
+
+    def test_detects_questions_aurora_could_not_answer(self):
+        self.ask(
+            "What's his GPA?", reply="I don't have that information. Reach out to him directly."
+        )
+        self.assertEqual(QuestionLog.objects.get().outcome, "unanswered")
+
+    def test_upstream_errors_are_logged(self):
+        self.client_mock.models.generate_content.side_effect = RuntimeError("boom")
+        self.client.post("/api/ask/", {"message": "hi"}, content_type="application/json")
+        self.assertEqual(QuestionLog.objects.get().outcome, "error")
+
+    def test_job_descriptions_are_reduced_to_a_preview(self):
+        posting = "Backend Intern at Example Corp\n" + "Requirement: Python. " * 50
+        self.ask(posting, mode="job_match")
+        log = QuestionLog.objects.get()
+        self.assertEqual(log.question, "[Job match] Backend Intern at Example Corp")
+        self.assertEqual(log.mode, "job_match")
+
+    def test_stream_records_tools_and_stopped_replies(self):
+        def fake_stream(model, contents, config):
+            next(t for t in config.tools if t.__name__ == "show_projects")(["jarvis"])
+            yield chunk("Here ")
+            yield chunk("it is.")
+
+        self.client_mock.models.generate_content_stream.side_effect = fake_stream
+        res = self.client.post(
+            "/api/ask/stream/", {"message": "show me"}, content_type="application/json"
+        )
+        b"".join(res.streaming_content)
+        log = QuestionLog.objects.get()
+        self.assertEqual((log.outcome, log.tools), ("answered", ["show_projects"]))
+
+        # The visitor presses Stop: the server sees the stream closed early.
+        res = self.client.post(
+            "/api/ask/stream/", {"message": "again"}, content_type="application/json"
+        )
+        stream = iter(res.streaming_content)
+        next(stream)
+        res.close()
+        self.assertEqual(QuestionLog.objects.latest("created_at").outcome, "stopped")
+
+    @override_settings(INSIGHTS_TOKEN="")
+    def test_dashboard_does_not_exist_without_a_token(self):
+        self.assertEqual(self.dashboard().status_code, 404)
+
+    def test_dashboard_requires_the_token(self):
+        self.assertEqual(self.dashboard("wrong").status_code, 401)
+        self.assertEqual(self.client.get("/api/insights/").status_code, 401)
+
+    def test_dashboard_summarizes_questions(self):
+        self.ask("Who is Parsa?")
+        self.ask("who is parsa")
+        self.ask("What's his GPA?", reply="I'm not sure, that isn't covered.")
+        res = self.dashboard()
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["X-Robots-Tag"], "noindex, nofollow")
+        data = res.json()
+        self.assertEqual(data["total"], 3)
+        self.assertEqual(data["top_questions"][0], {"question": "Who is Parsa?", "count": 2})
+        self.assertEqual(data["unanswered"][0]["question"], "What's his GPA?")
+        self.assertAlmostEqual(data["answered_rate"], 0.667)
+        self.assertEqual(len(data["daily"]), 30)
+        self.assertEqual(data["daily"][-1]["count"], 3)
+
+    @override_settings(INSIGHTS_RETENTION_DAYS=90)
+    def test_old_questions_are_deleted(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        self.ask("old question")
+        QuestionLog.objects.update(created_at=timezone.now() - timedelta(days=91))
+        self.ask("new question")
+        self.dashboard()
+        self.assertEqual(
+            list(QuestionLog.objects.values_list("question", flat=True)), ["new question"]
+        )
 
 
 KNOWLEDGE_FIXTURES = {
