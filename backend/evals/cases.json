@@ -141,6 +141,33 @@
     ]
   },
   {
+    "id": "portfolio-production-tools",
+    "question": "What did he build at Bready Café?",
+    "must_include": [
+      "waste",
+      "inventory"
+    ],
+    "expect_citation": true
+  },
+  {
+    "id": "portfolio-certifications",
+    "question": "What certifications does he have?",
+    "must_include": [
+      "Google IT Support",
+      "Meta"
+    ]
+  },
+  {
+    "id": "portfolio-current-role",
+    "question": "Where does he work in IT right now?",
+    "must_include": [
+      "Ontario International"
+    ],
+    "must_not_include": [
+      "Toronto High School"
+    ]
+  },
+  {
     "id": "general-tech-no-citations",
     "question": "In one sentence, what is a REST API?",
     "must_include": [

@@ -268,7 +268,8 @@ class ToolTests(TestCase):
     def test_show_projects_emits_known_cards_only(self):
         tools = self.build()
         result = tools["show_projects"](["jarvis", "not-a-project", "jarvis"])
-        self.assertEqual(result, {"shown": ["Jarvis"]})
+        self.assertEqual(result["shown"], ["Jarvis"])
+        self.assertIn("write your full reply", result["next"])
         event, data = self.emitted[0]
         self.assertEqual(event, "cards")
         self.assertEqual([c["id"] for c in data["cards"]], ["jarvis"])
@@ -707,6 +708,64 @@ class ButtonPromiseTests(TestCase):
         actions = [d for e, d in AskStreamTests.events(res) if e == "action"]
         self.assertEqual([a["kind"] for a in actions], ["resume"])
         self.assertEqual(QuestionLog.objects.get().tools, ["offer_resume"])
+
+
+@override_settings(GEMINI_API_KEY="test-key", BOOKING_URL="https://cal.example/p")
+class EmptyReplyAfterToolTests(TestCase):
+    """Gemini sometimes stops after a tool call without writing any text."""
+
+    def setUp(self):
+        cache.clear()
+        self.client_mock = MagicMock()
+        patcher = patch("chat.views.get_client", return_value=self.client_mock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_json_reply_is_retried_without_tools(self):
+        def first(model, contents, config):
+            next(t for t in config.tools if t.__name__ == "offer_booking")()
+            return SimpleNamespace(text=None)
+
+        retry = SimpleNamespace(text="Happy to help, book a time with the button below.")
+        calls = []
+
+        def fake(model, contents, config):
+            calls.append(config)
+            return first(model, contents, config) if len(calls) == 1 else retry
+
+        self.client_mock.models.generate_content.side_effect = fake
+        body = self.client.post(
+            "/api/ask/", {"message": "Can we meet?"}, content_type="application/json"
+        ).json()
+        self.assertEqual(body["reply"], retry.text)
+        self.assertEqual([a["kind"] for a in body["actions"]], ["booking"])
+        self.assertIsNone(calls[1].tools)
+        self.assertIn("offer_booking", calls[1].system_instruction)
+
+    def test_stream_reply_is_retried_without_tools(self):
+        def fake_stream(model, contents, config):
+            if config.tools:
+                next(t for t in config.tools if t.__name__ == "offer_booking")()
+                yield chunk(None)
+            else:
+                yield chunk("Book a time below.")
+
+        self.client_mock.models.generate_content_stream.side_effect = fake_stream
+        res = self.client.post(
+            "/api/ask/stream/", {"message": "Can we meet?"}, content_type="application/json"
+        )
+        events = AskStreamTests.events(res)
+        self.assertIn(("delta", {"text": "Book a time below."}), events)
+        self.assertNotIn("don't have an answer", json.dumps(events))
+        self.assertEqual(self.client_mock.models.generate_content_stream.call_count, 2)
+
+    def test_no_retry_when_no_tool_ran(self):
+        self.client_mock.models.generate_content.return_value = SimpleNamespace(text=None)
+        body = self.client.post(
+            "/api/ask/", {"message": "hi"}, content_type="application/json"
+        ).json()
+        self.assertIn("don't have an answer", body["reply"])
+        self.assertEqual(self.client_mock.models.generate_content.call_count, 1)
 
 
 class EvalCheckTests(TestCase):
