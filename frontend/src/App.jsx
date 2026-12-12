@@ -88,10 +88,12 @@ export default function App() {
   }
 
   const isEmpty = messages.length === 0 && !error;
+  const streaming = messages.some((m) => m.streaming);
+  const activity = !busy ? "idle" : streaming ? "speaking" : "thinking";
 
   return (
     <div className="relative flex h-full flex-col">
-      <AuroraSky />
+      <AuroraSky activity={activity} />
 
       <header className="relative z-10 border-b border-line/60 bg-ink/70 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
@@ -131,7 +133,7 @@ export default function App() {
                   <AssistantMessage key={m.id} content={m.content} streaming={m.streaming} />
                 )
               )}
-              {busy && !messages.some((m) => m.streaming) && <TypingIndicator />}
+              {busy && !streaming && <TypingIndicator />}
               {error && <ErrorNotice message={error.message} onRetry={busy ? null : retry} />}
             </div>
           )}
