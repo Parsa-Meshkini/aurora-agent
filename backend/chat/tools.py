@@ -80,11 +80,15 @@ def github_activity():
     return result
 
 
-def build_tools(emit):
-    """The callables to hand Gemini for one reply; `emit(event, data)` feeds the UI."""
+def build_tools(emit, on_call=lambda name: None):
+    """The callables to hand Gemini for one reply.
+
+    `emit(event, data)` feeds the UI; `on_call(name)` records which tools ran.
+    """
     projects = load_projects()
 
     def get_github_activity() -> dict:
+        on_call("get_github_activity")
         try:
             return github_activity()
         except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
@@ -98,6 +102,7 @@ def build_tools(emit):
     )
 
     def show_projects(project_ids: list[str]) -> dict:
+        on_call("show_projects")
         cards = [projects[i] for i in dict.fromkeys(project_ids) if i in projects][:MAX_CARDS]
         if not cards:
             return {"error": "Unknown project ids.", "valid_ids": list(projects)}
@@ -121,6 +126,7 @@ def build_tools(emit):
         def offer_booking() -> dict:
             """Show a button the visitor can use to book a call with Parsa. Use it
             when someone wants to talk to, meet, interview or hire him."""
+            on_call("offer_booking")
             emit("action", {"kind": "booking", "label": "Book a call", "url": booking_url})
             return {"shown": "booking button"}
 
@@ -131,6 +137,7 @@ def build_tools(emit):
         def offer_resume() -> dict:
             """Show a button to open or download Parsa's résumé. Use it when the
             visitor asks for his résumé or CV."""
+            on_call("offer_resume")
             emit("action", {"kind": "resume", "label": "View résumé", "url": resume_url})
             return {"shown": "résumé button"}
 

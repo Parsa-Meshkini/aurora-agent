@@ -131,6 +131,8 @@ REST_FRAMEWORK = {
         "chat_burst": os.getenv("CHAT_RATE_BURST", "10/min"),
         "chat_daily": os.getenv("CHAT_RATE_DAILY", "200/day"),
         "chat_share": os.getenv("CHAT_RATE_SHARE", "20/hour"),
+        # Guessing the insights token: a handful of tries per hour.
+        "insights": "30/hour",
     },
     # One reverse proxy in front: trust the last X-Forwarded-For hop.
     "NUM_PROXIES": int(os.getenv("NUM_PROXIES", "1")),
@@ -155,6 +157,9 @@ GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
 # Buttons Aurora can offer; each tool is only enabled when its URL is set.
 BOOKING_URL = os.getenv("BOOKING_URL", "")
 RESUME_URL = os.getenv("RESUME_URL", "")
+# Private /insights dashboard: unset means the page and API don't exist.
+INSIGHTS_TOKEN = os.getenv("INSIGHTS_TOKEN", "")
+INSIGHTS_RETENTION_DAYS = int(os.getenv("INSIGHTS_RETENTION_DAYS", "90"))
 # Model calls allowed for tools within one reply.
 CHAT_MAX_TOOL_CALLS = int(os.getenv("CHAT_MAX_TOOL_CALLS", "3"))
 

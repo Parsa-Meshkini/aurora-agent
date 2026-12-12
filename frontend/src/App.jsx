@@ -271,7 +271,8 @@ export default function App() {
             />
           )}
           <p className="mt-2 text-center text-xs text-muted">
-            Aurora can make mistakes. Powered by Google Gemini.
+            Aurora can make mistakes. Powered by Google Gemini. Questions are logged
+            anonymously to improve answers.
           </p>
         </div>
       </footer>

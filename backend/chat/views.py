@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -13,7 +14,8 @@ from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
-from . import knowledge, sharing
+from . import insights, knowledge, sharing
+from .models import QuestionLog
 from .persona import JOB_MATCH_RULES, SYSTEM_INSTRUCTION, with_reference_material
 from .tools import build_tools
 
@@ -149,6 +151,8 @@ class ChatTurn:
     kind: str = "text"  # "text" or "job" (a pasted job description)
     max_output_tokens: int = 800
     tools: list = field(default_factory=list)
+    tools_called: list = field(default_factory=list)
+    started: float = field(default_factory=time.monotonic)
     # (event, data) pairs from tools, e.g. ("cards", {...}); sent in order.
     ui_events: list = field(default_factory=list)
 
@@ -215,7 +219,7 @@ def prepare_chat(request):
         kind="job" if job_match else "text",
         max_output_tokens=2048 if job_match else 800,
     )
-    turn.tools = build_tools(turn.emit)
+    turn.tools = build_tools(turn.emit, on_call=turn.tools_called.append)
     return turn
 
 
@@ -236,6 +240,10 @@ def ui_payload(turn):
     cards = [card for event, data in turn.ui_events if event == "cards" for card in data["cards"]]
     actions = [data for event, data in turn.ui_events if event == "action"]
     return {"cards": cards, "actions": actions}
+
+
+def elapsed_ms(turn):
+    return (time.monotonic() - turn.started) * 1000
 
 
 def reply_signature(turn, reply):
@@ -272,9 +280,11 @@ def ask(request):
         )
         reply = (response.text or "").strip()
     except Exception as exc:
+        insights.record(turn, outcome=QuestionLog.ERROR, latency_ms=elapsed_ms(turn))
         return upstream_error(exc).as_response()
 
     reply = reply or FALLBACK_REPLY
+    insights.record(turn, outcome=insights.outcome_for(reply), latency_ms=elapsed_ms(turn))
     return Response(
         {
             "reply": reply,
@@ -302,32 +312,39 @@ def stream_reply(turn):
     sources, then any mix of delta / cards / action as they happen, then done
     (or error).
     """
-    yield sse("sources", {"sources": turn.sources})
-    reply = ""
-    sent = 0
+    # Anything that ends the stream early (Stop, a closed tab) counts as stopped.
+    outcome = QuestionLog.STOPPED
     try:
-        chunks = get_client().models.generate_content_stream(
-            model=settings.GEMINI_MODEL, contents=turn.contents, config=generation_config(turn)
-        )
-        for chunk in chunks:
-            # Tools run between chunks; forward what they put on screen.
-            for event, data in turn.ui_events[sent:]:
-                yield sse(event, data)
-            sent = len(turn.ui_events)
-            if text := chunk_text(chunk):
-                reply += text
-                yield sse("delta", {"text": text})
-    except Exception as exc:
-        yield sse("error", upstream_error(exc).as_dict())
-        return
+        yield sse("sources", {"sources": turn.sources})
+        reply = ""
+        sent = 0
+        try:
+            chunks = get_client().models.generate_content_stream(
+                model=settings.GEMINI_MODEL, contents=turn.contents, config=generation_config(turn)
+            )
+            for chunk in chunks:
+                # Tools run between chunks; forward what they put on screen.
+                for event, data in turn.ui_events[sent:]:
+                    yield sse(event, data)
+                sent = len(turn.ui_events)
+                if text := chunk_text(chunk):
+                    reply += text
+                    yield sse("delta", {"text": text})
+        except Exception as exc:
+            outcome = QuestionLog.ERROR
+            yield sse("error", upstream_error(exc).as_dict())
+            return
 
-    for event, data in turn.ui_events[sent:]:
-        yield sse(event, data)
+        for event, data in turn.ui_events[sent:]:
+            yield sse(event, data)
 
-    if not reply:
-        reply = FALLBACK_REPLY
-        yield sse("delta", {"text": reply})
-    yield sse("done", {"signature": reply_signature(turn, reply)})
+        if not reply:
+            reply = FALLBACK_REPLY
+            yield sse("delta", {"text": reply})
+        outcome = insights.outcome_for(reply)
+        yield sse("done", {"signature": reply_signature(turn, reply)})
+    finally:
+        insights.record(turn, outcome=outcome, latency_ms=elapsed_ms(turn))
 
 
 @api_view(["POST"])
