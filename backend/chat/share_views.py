@@ -10,6 +10,7 @@ from rest_framework.throttling import AnonRateThrottle
 from . import sharing
 from .models import SharedChat
 from .tools import load_projects
+from .views import MAX_JOB_DESCRIPTION_CHARS
 
 MAX_SHARED_TURNS = 20
 
@@ -25,7 +26,7 @@ class SourceSerializer(serializers.Serializer):
 
 
 class SharedTurnSerializer(serializers.Serializer):
-    question = serializers.CharField(max_length=8000)
+    question = serializers.CharField(max_length=MAX_JOB_DESCRIPTION_CHARS)
     kind = serializers.ChoiceField(choices=["text", "job"], default="text")
     reply = serializers.CharField(max_length=20000, trim_whitespace=False)
     sources = SourceSerializer(many=True, max_length=10, default=list)

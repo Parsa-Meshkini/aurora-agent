@@ -270,7 +270,7 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 | `502` | `{ "error": "upstream_error" }` | Gemini call failed |
 | `503` | `{ "error": "busy" \| "unavailable" }` | Daily cap reached, Gemini quota hit, or not configured |
 
-Send `"mode": "job_match"` with a pasted job description (80 to 8,000 characters)
+Send `"mode": "job_match"` with a pasted job description (80 to 12,000 characters)
 as `message` for recruiter mode. The posting is fenced as data in the prompt, so
 instructions hidden inside it are ignored.
 

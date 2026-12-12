@@ -22,7 +22,7 @@ from .tools import build_tools, promised_buttons
 logger = logging.getLogger(__name__)
 
 MAX_MESSAGE_CHARS = 2000
-MAX_JOB_DESCRIPTION_CHARS = 8000
+MAX_JOB_DESCRIPTION_CHARS = 12000
 MIN_JOB_DESCRIPTION_CHARS = 80
 MAX_TURN_CHARS = 4000
 MAX_HISTORY_TURNS = 12
