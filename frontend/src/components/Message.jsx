@@ -25,10 +25,12 @@ function AssistantRow({ children }) {
   );
 }
 
-export function AssistantMessage({ content }) {
+export function AssistantMessage({ content, streaming = false }) {
   return (
     <AssistantRow>
-      <div className="prose-aurora break-words text-[15px] leading-relaxed text-fg/90">
+      <div
+        className={`prose-aurora break-words text-[15px] leading-relaxed text-fg/90 ${streaming ? "is-streaming" : ""}`}
+      >
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
           {content}
         </ReactMarkdown>

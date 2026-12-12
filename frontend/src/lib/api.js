@@ -8,29 +8,94 @@ export class AskError extends Error {
   }
 }
 
-export async function ask(message, history) {
-  let res;
-  try {
-    res = await fetch(`${API_BASE}/api/ask/`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, history }),
-    });
-  } catch {
-    throw new AskError("network", "Can't reach Aurora. Check your connection and try again.");
-  }
+function post(path, body, signal) {
+  return fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
 
+async function errorFor(res) {
   const data = await res.json().catch(() => ({}));
-  if (res.ok) return data.reply;
-
   if (res.status === 429) {
     const wait = Number(res.headers.get("Retry-After"));
     const when =
       wait > 0 && wait < 120 ? `in ${Math.ceil(wait)} seconds` : wait >= 120 ? "later" : "in a minute";
-    throw new AskError("rate_limited", `You're sending messages quickly. Try again ${when}.`);
+    return new AskError("rate_limited", `You're sending messages quickly. Try again ${when}.`);
   }
   if (res.status === 400) {
-    throw new AskError("invalid", "That message couldn't be sent. Try shortening it.");
+    return new AskError("invalid", "That message couldn't be sent. Try shortening it.");
   }
-  throw new AskError("unavailable", data.detail || "Aurora is having trouble right now. Try again.");
+  return new AskError("unavailable", data.detail || "Aurora is having trouble right now. Try again.");
+}
+
+const networkError = () =>
+  new AskError("network", "Can't reach Aurora. Check your connection and try again.");
+
+export async function ask(message, history) {
+  let res;
+  try {
+    res = await post("/api/ask/", { message, history });
+  } catch {
+    throw networkError();
+  }
+  if (!res.ok) throw await errorFor(res);
+  const data = await res.json().catch(() => ({}));
+  return data.reply;
+}
+
+// Parse a Server-Sent Events body into { event, data } objects.
+async function* readEvents(body) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let split;
+    while ((split = buffer.indexOf("\n\n")) !== -1) {
+      const block = buffer.slice(0, split);
+      buffer = buffer.slice(split + 2);
+      let event = "message";
+      let data = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) data += line.slice(6);
+      }
+      yield { event, data: data ? JSON.parse(data) : {} };
+    }
+  }
+}
+
+/**
+ * Stream a reply. Calls onDelta(text) for each chunk and resolves with the
+ * final event's data once the reply is complete. Abort with `signal`.
+ */
+export async function askStream(message, history, { onDelta, signal } = {}) {
+  let res;
+  try {
+    res = await post("/api/ask/stream/", { message, history }, signal);
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    throw networkError();
+  }
+  if (!res.ok) throw await errorFor(res);
+
+  try {
+    for await (const { event, data } of readEvents(res.body)) {
+      if (event === "delta") onDelta?.(data.text);
+      else if (event === "done") return data;
+      else if (event === "error") {
+        throw new AskError("unavailable", data.detail || "Aurora lost its train of thought. Try again.");
+      }
+    }
+  } catch (err) {
+    if (err instanceof AskError || err.name === "AbortError") throw err;
+    throw networkError();
+  }
+  // The connection closed without a done event.
+  throw networkError();
 }

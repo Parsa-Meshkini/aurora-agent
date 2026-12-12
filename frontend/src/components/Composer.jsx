@@ -2,7 +2,7 @@ import { forwardRef, useLayoutEffect, useRef, useImperativeHandle } from "react"
 
 export const MAX_CHARS = 2000;
 
-const Composer = forwardRef(function Composer({ value, onChange, onSubmit, busy }, ref) {
+const Composer = forwardRef(function Composer({ value, onChange, onSubmit, onStop, busy }, ref) {
   const textareaRef = useRef(null);
   useImperativeHandle(ref, () => ({ focus: () => textareaRef.current?.focus() }));
 
@@ -51,16 +51,29 @@ const Composer = forwardRef(function Composer({ value, onChange, onSubmit, busy 
           {value.length}/{MAX_CHARS}
         </span>
       )}
-      <button
-        type="submit"
-        disabled={!canSend}
-        aria-label="Send message"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-aurora text-ink transition hover:bg-aurora/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aurora disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted"
-      >
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M12 19V5M5 12l7-7 7 7" />
-        </svg>
-      </button>
+      {busy && onStop ? (
+        <button
+          type="button"
+          onClick={onStop}
+          aria-label="Stop reply"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-raised text-fg transition hover:border-aurora/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aurora"
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2" />
+          </svg>
+        </button>
+      ) : (
+        <button
+          type="submit"
+          disabled={!canSend}
+          aria-label="Send message"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-aurora text-ink transition hover:bg-aurora/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aurora disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted"
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
+        </button>
+      )}
     </form>
   );
 });
