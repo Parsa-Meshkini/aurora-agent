@@ -383,9 +383,9 @@ class JobMatchTests(TestCase):
         self.assertEqual(config.max_output_tokens, 2048)
 
     def test_allows_long_postings_but_not_huge_ones(self):
-        long_posting = "Requirement: Python and Django. " * 200  # ~6,400 chars
+        long_posting = "Requirement: Python and Django. " * 330  # ~10,600 chars
         self.assertEqual(self.post({"message": long_posting, "mode": "job_match"}).status_code, 200)
-        res = self.post({"message": "x" * 8001, "mode": "job_match"})
+        res = self.post({"message": "x" * 12001, "mode": "job_match"})
         self.assertEqual(res.status_code, 400)
 
     def test_rejects_postings_too_short_to_assess(self):

@@ -9,7 +9,7 @@ const MODES = {
     placeholder: "Ask about Parsa's work, skills or background…",
   },
   job_match: {
-    maxChars: 8000,
+    maxChars: 12000,
     minChars: 80,
     maxHeight: 320,
     placeholder: "Paste a job description and Aurora will assess how Parsa fits it…",
@@ -41,6 +41,9 @@ const Composer = forwardRef(function Composer(
   const tooLong = value.length > maxChars;
   const tooShort = trimmed.length < minChars;
   const canSend = !busy && !tooShort && !tooLong;
+  // A long paste in chat is almost always a job posting; offer the right mode.
+  const looksLikePosting =
+    mode === "chat" && tooLong && value.length <= MODES.job_match.maxChars && onModeChange;
 
   const submit = (e) => {
     e.preventDefault();
@@ -79,6 +82,29 @@ const Composer = forwardRef(function Composer(
           )}
         </div>
       )}
+      {/* Above the box, not beside it: inline it squeezed the text area to a sliver
+          in the narrow embed widget. */}
+      {value.length > maxChars - 200 && (
+        <div id="composer-limit" className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs" aria-live="polite">
+          <span className={`tabular-nums ${tooLong ? "text-danger" : "text-muted"}`}>
+            {value.length.toLocaleString()} / {maxChars.toLocaleString()} characters
+          </span>
+          {looksLikePosting ? (
+            <button
+              type="button"
+              onClick={() => {
+                onModeChange("job_match");
+                textareaRef.current?.focus();
+              }}
+              className="font-medium text-aurora hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora"
+            >
+              Pasting a job posting? Switch to Match a job
+            </button>
+          ) : (
+            tooLong && <span className="text-muted">Shorten it to send.</span>
+          )}
+        </div>
+      )}
       <form
         onSubmit={submit}
         className="flex items-end gap-2 rounded-2xl border border-line bg-surface p-2 shadow-[0_8px_30px_rgb(0_0_0/0.35)] transition focus-within:border-aurora/40"
@@ -100,14 +126,6 @@ const Composer = forwardRef(function Composer(
           className="min-h-[44px] flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-6 sm:text-[15px] text-fg placeholder:text-muted focus:outline-none"
           aria-describedby={tooLong ? "composer-limit" : undefined}
         />
-        {value.length > maxChars - 200 && (
-          <span
-            id="composer-limit"
-            className={`self-center text-xs tabular-nums ${tooLong ? "text-danger" : "text-muted"}`}
-          >
-            {value.length}/{maxChars}
-          </span>
-        )}
         {showMic && !busy && (
         <button
           type="button"
