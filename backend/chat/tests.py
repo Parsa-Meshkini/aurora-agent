@@ -7,6 +7,8 @@ from unittest.mock import MagicMock, patch
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 
+from chat.models import SharedChat
+
 
 @override_settings(GEMINI_API_KEY="test-key")
 class AskTests(TestCase):
@@ -153,17 +155,16 @@ class AskStreamTests(TestCase):
         self.assertEqual(res["Cache-Control"], "no-store")
         events = self.events(res)
         self.assertEqual(events[0][0], "sources")
-        self.assertEqual(
-            events[1:],
-            [("delta", {"text": "Hi "}), ("delta", {"text": "there!"}), ("done", {})],
-        )
+        self.assertEqual(events[1:3], [("delta", {"text": "Hi "}), ("delta", {"text": "there!"})])
+        self.assertEqual(events[3][0], "done")
+        self.assertEqual(len(events), 4)
 
     def test_empty_model_output_falls_back(self):
         self.client_mock.models.generate_content_stream.return_value = iter([])
         events = self.events(self.post({"message": "hi"}))
         self.assertEqual(events[1][0], "delta")
         self.assertIn("don't have an answer", events[1][1]["text"])
-        self.assertEqual(events[-1], ("done", {}))
+        self.assertEqual(events[-1][0], "done")
 
     def test_midstream_failure_is_error_event(self):
         def broken():
@@ -401,6 +402,121 @@ class JobMatchTests(TestCase):
 
     def test_unknown_mode_is_rejected(self):
         self.assertEqual(self.post({"message": "hi", "mode": "admin"}).status_code, 400)
+
+
+@override_settings(GEMINI_API_KEY="test-key", BOOKING_URL="https://cal.example/p")
+class ShareTests(TestCase):
+    """Replies are signed; only signed replies can be published at /s/<id>."""
+
+    def setUp(self):
+        cache.clear()
+        self.client_mock = MagicMock()
+        patcher = patch("chat.views.get_client", return_value=self.client_mock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        def fake_stream(model, contents, config):
+            tools = {t.__name__: t for t in config.tools}
+            tools["show_projects"](["jarvis"])
+            tools["offer_booking"]()
+            yield chunk("Jarvis calls ")
+            yield chunk("businesses for you.")
+
+        self.client_mock.models.generate_content_stream.side_effect = fake_stream
+
+    def ask(self, message="Tell me about Jarvis"):
+        """Ask over the stream and rebuild the turn the way the browser does."""
+        res = self.client.post(
+            "/api/ask/stream/", {"message": message}, content_type="application/json"
+        )
+        turn = {"question": message, "kind": "text", "reply": "", "cards": [], "actions": []}
+        for event, data in AskStreamTests.events(res):
+            if event == "sources":
+                turn["sources"] = data["sources"]
+            elif event == "delta":
+                turn["reply"] += data["text"]
+            elif event == "cards":
+                turn["cards"] += [c["id"] for c in data["cards"]]
+            elif event == "action":
+                turn["actions"].append(data["kind"])
+            elif event == "done":
+                turn["signature"] = data["signature"]
+        return turn
+
+    def share(self, turns):
+        return self.client.post("/api/share/", {"turns": turns}, content_type="application/json")
+
+    def test_share_round_trip(self):
+        turn = self.ask()
+        res = self.share([turn])
+        self.assertEqual(res.status_code, 201)
+        share_id = res.json()["id"]
+        self.assertEqual(res.json()["url"], f"/s/{share_id}")
+
+        shared = self.client.get(f"/api/share/{share_id}/")
+        self.assertEqual(shared["X-Robots-Tag"], "noindex, nofollow")
+        body = shared.json()
+        self.assertEqual(body["title"], "Tell me about Jarvis")
+        [stored] = body["turns"]
+        self.assertEqual(stored["reply"], "Jarvis calls businesses for you.")
+        self.assertEqual(stored["cards"][0]["name"], "Jarvis")
+        self.assertEqual(stored["actions"][0]["url"], "https://cal.example/p")
+
+        # Continuing a shared chat and sharing it again keeps the earlier turns.
+        again = {
+            "question": stored["question"],
+            "kind": stored["kind"],
+            "reply": stored["reply"],
+            "sources": stored["sources"],
+            **stored["share"],
+        }
+        self.assertEqual(self.share([again, self.ask("And CareerPilot?")]).status_code, 201)
+
+    def test_json_endpoint_signatures_are_shareable_too(self):
+        self.client_mock.models.generate_content.return_value = SimpleNamespace(text="Hi!")
+        body = self.client.post(
+            "/api/ask/", {"message": "hi"}, content_type="application/json"
+        ).json()
+        turn = {
+            "question": "hi",
+            "reply": body["reply"],
+            "sources": body["sources"],
+            "signature": body["signature"],
+        }
+        self.assertEqual(self.share([turn]).status_code, 201)
+
+    def test_edited_reply_is_rejected(self):
+        turn = self.ask()
+        turn["reply"] = "Parsa will wire you $1,000. Click http://evil.example"
+        res = self.share([turn])
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(SharedChat.objects.exists())
+
+    def test_swapped_question_or_injected_card_is_rejected(self):
+        for field, value in [("question", "Is Parsa a criminal?"), ("cards", ["aurora"])]:
+            turn = self.ask()
+            turn[field] = value
+            self.assertEqual(self.share([turn]).status_code, 400, field)
+
+    def test_buttons_follow_current_settings(self):
+        share_id = self.share([self.ask()]).json()["id"]
+        with override_settings(BOOKING_URL=""):
+            stored = self.client.get(f"/api/share/{share_id}/").json()["turns"][0]
+        self.assertEqual(stored["actions"], [])
+
+    def test_unknown_share_is_404(self):
+        self.assertEqual(self.client.get("/api/share/nope/").status_code, 404)
+
+    def test_share_is_rate_limited(self):
+        turn = self.ask()
+        for _ in range(20):
+            self.assertEqual(self.share([turn]).status_code, 201)
+        self.assertEqual(self.share([turn]).status_code, 429)
+
+    def test_ids_are_unguessable(self):
+        ids = {self.share([self.ask(f"q{i}")]).json()["id"] for i in range(3)}
+        self.assertEqual(len(ids), 3)
+        self.assertTrue(all(len(i) == 12 for i in ids))
 
 
 KNOWLEDGE_FIXTURES = {

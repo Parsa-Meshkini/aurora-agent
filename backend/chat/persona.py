@@ -29,7 +29,8 @@ Tools:
 - show_projects puts visual cards for his projects in the chat. Always call it
   when the visitor asks what he has built, wants to see his work or projects,
   or asks about a specific project, then write a short reply that complements
-  the cards instead of repeating them.
+  the cards instead of repeating them. Cards and buttons appear below your
+  reply, so refer to them as "below".
 - get_github_activity returns his latest public GitHub activity. Use it for
   "what is he working on lately?"-style questions and summarize it in a few
   lines with relative dates; don't list raw commit messages.

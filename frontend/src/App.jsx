@@ -4,7 +4,8 @@ import AuroraSky from "./components/AuroraSky";
 import Composer from "./components/Composer";
 import EmptyState from "./components/EmptyState";
 import { AssistantMessage, ErrorNotice, TypingIndicator, UserMessage } from "./components/Message";
-import { askStream } from "./lib/api";
+import { ShareButton, SharedBanner, SharedFooter } from "./components/Share";
+import { askStream, getShare } from "./lib/api";
 import { speak, stopSpeaking } from "./lib/speech";
 
 let nextId = 0;
@@ -13,12 +14,37 @@ const makeId = () => ++nextId;
 // Matches the API's per-turn limit; a pasted job description can be longer.
 const MAX_HISTORY_TURN_CHARS = 4000;
 
+const SHARE_PATH = /^\/s\/([\w-]{6,16})\/?$/;
+
+// A stored shared turn back into the question and reply messages.
+function messagesFromShare(turns) {
+  return turns.flatMap((t) => [
+    { id: makeId(), role: "user", content: t.question, kind: t.kind },
+    {
+      id: makeId(),
+      role: "assistant",
+      content: t.reply,
+      question: t.question,
+      kind: t.kind,
+      sources: t.sources,
+      cards: t.cards,
+      actions: t.actions,
+      signature: t.share.signature,
+      signed: t.share,
+    },
+  ]);
+}
+
 export default function App() {
   const [messages, setMessages] = useState([]); // { id, role: "user" | "assistant", content }
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null); // { message, retryText, priorMessages, mode }
   const [mode, setMode] = useState("chat"); // "chat" | "job_match"
+  // Viewing /s/<id>: { status: "loading" | "ready" | "missing", ... }
+  const [shared, setShared] = useState(() =>
+    SHARE_PATH.test(window.location.pathname) ? { status: "loading" } : null
+  );
   const composerRef = useRef(null);
   const abortRef = useRef(null);
   const bottomRef = useRef(null);
@@ -26,6 +52,25 @@ export default function App() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy, error]);
+
+  useEffect(() => {
+    const id = window.location.pathname.match(SHARE_PATH)?.[1];
+    if (!id) return;
+    getShare(id)
+      .then((chat) => {
+        if (!chat) return setShared({ status: "missing" });
+        setMessages(messagesFromShare(chat.turns));
+        setShared({ status: "ready", createdAt: chat.created_at });
+        document.title = `${chat.title} · Aurora`;
+      })
+      .catch(() => setShared({ status: "missing" }));
+  }, []);
+
+  function leaveShared() {
+    setShared(null);
+    window.history.replaceState(null, "", "/");
+    document.title = "Aurora — Parsa Meshkini's AI assistant";
+  }
 
   async function send(text, priorMessages = messages, sendMode = "chat", { aloud = false } = {}) {
     setError(null);
@@ -52,12 +97,22 @@ export default function App() {
       started = true;
       setMessages((prev) => [
         ...prev,
-        { id: replyId, role: "assistant", content: "", sources, cards: [], actions: [], streaming: true },
+        {
+          id: replyId,
+          role: "assistant",
+          content: "",
+          question: text,
+          kind,
+          sources,
+          cards: [],
+          actions: [],
+          streaming: true,
+        },
       ]);
     };
 
     try {
-      await askStream(text, history, {
+      const done = await askStream(text, history, {
         mode: sendMode,
         signal: controller.signal,
         onSources: (list) => {
@@ -77,7 +132,8 @@ export default function App() {
           updateReply((m) => ({ actions: [...m.actions, action] }));
         },
       });
-      updateReply(() => ({ streaming: false }));
+      // The signature lets this exchange be shared later.
+      updateReply(() => ({ streaming: false, signature: done.signature }));
       // A question asked by voice gets its answer read back.
       if (aloud && received) speak(replyId, received);
     } catch (err) {
@@ -118,6 +174,7 @@ export default function App() {
   }
 
   function newChat() {
+    if (shared) leaveShared();
     stop();
     stopSpeaking();
     setMode("chat");
@@ -127,7 +184,7 @@ export default function App() {
     composerRef.current?.focus();
   }
 
-  const isEmpty = messages.length === 0 && !error;
+  const isEmpty = messages.length === 0 && !error && !shared;
   const streaming = messages.some((m) => m.streaming);
   const activity = !busy ? "idle" : streaming ? "speaking" : "thinking";
 
@@ -142,6 +199,7 @@ export default function App() {
             <h1 className="font-display text-lg font-semibold tracking-tight">Aurora</h1>
             <span className="hidden truncate text-sm text-muted sm:inline">by Parsa Meshkini</span>
           </div>
+          {!shared && !busy && <ShareButton messages={messages} />}
           {!isEmpty && (
             <button
               type="button"
@@ -165,25 +223,28 @@ export default function App() {
           {isEmpty ? (
             <EmptyState onPick={(text) => send(text)} onJobMatch={startJobMatch} />
           ) : (
-            <div className="flex flex-col gap-6 py-8" aria-live="polite" aria-busy={busy}>
-              {messages.map((m) =>
-                m.role === "user" ? (
-                  <UserMessage key={m.id} content={m.content} kind={m.kind} />
-                ) : (
-                  <AssistantMessage
-                    key={m.id}
-                    id={m.id}
-                    content={m.content}
-                    sources={m.sources}
-                    cards={m.cards}
-                    actions={m.actions}
-                    streaming={m.streaming}
-                  />
-                )
-              )}
-              {busy && !streaming && <TypingIndicator />}
-              {error && <ErrorNotice message={error.message} onRetry={busy ? null : retry} />}
-            </div>
+            <>
+              {shared && <SharedBanner shared={shared} />}
+              <div className="flex flex-col gap-6 py-8" aria-live="polite" aria-busy={busy}>
+                {messages.map((m) =>
+                  m.role === "user" ? (
+                    <UserMessage key={m.id} content={m.content} kind={m.kind} />
+                  ) : (
+                    <AssistantMessage
+                      key={m.id}
+                      id={m.id}
+                      content={m.content}
+                      sources={m.sources}
+                      cards={m.cards}
+                      actions={m.actions}
+                      streaming={m.streaming}
+                    />
+                  )
+                )}
+                {busy && !streaming && <TypingIndicator />}
+                {error && <ErrorNotice message={error.message} onRetry={busy ? null : retry} />}
+              </div>
+            </>
           )}
           <div ref={bottomRef} />
         </div>
@@ -191,16 +252,24 @@ export default function App() {
 
       <footer className="relative z-10 bg-gradient-to-t from-ink via-ink to-ink/0 pb-[max(env(safe-area-inset-bottom),12px)] pt-2">
         <div className="mx-auto max-w-3xl px-4">
-          <Composer
-            ref={composerRef}
-            value={draft}
-            onChange={setDraft}
-            onSubmit={submitDraft}
-            onStop={stop}
-            busy={busy}
-            mode={mode}
-            onModeChange={setMode}
-          />
+          {shared ? (
+            <SharedFooter
+              canContinue={shared.status === "ready"}
+              onContinue={leaveShared}
+              onNewChat={newChat}
+            />
+          ) : (
+            <Composer
+              ref={composerRef}
+              value={draft}
+              onChange={setDraft}
+              onSubmit={submitDraft}
+              onStop={stop}
+              busy={busy}
+              mode={mode}
+              onModeChange={setMode}
+            />
+          )}
           <p className="mt-2 text-center text-xs text-muted">
             Aurora can make mistakes. Powered by Google Gemini.
           </p>
