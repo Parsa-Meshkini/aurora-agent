@@ -24,6 +24,9 @@ logger = logging.getLogger(__name__)
 GITHUB_API = "https://api.github.com"
 ACTIVITY_CACHE_SECONDS = 600
 MAX_CARDS = 4
+# Returned to the model after a tool puts something on screen. Without it Gemini
+# sometimes treats the tool call as the whole answer and writes nothing.
+SHOWN = "Shown to the visitor below your reply. Now write your full reply."
 
 # Replies that tell the visitor a button is there ("use the booking button below").
 PROMISES = {
@@ -125,7 +128,7 @@ def build_tools(emit, on_call=lambda name: None):
         if not cards:
             return {"error": "Unknown project ids.", "valid_ids": list(projects)}
         emit("cards", {"cards": cards})
-        return {"shown": [c["name"] for c in cards]}
+        return {"shown": [c["name"] for c in cards], "next": SHOWN}
 
     show_projects.__doc__ = (
         "Show visual cards (summary, tech stack, links) for up to "
@@ -146,7 +149,7 @@ def build_tools(emit, on_call=lambda name: None):
             when someone wants to talk to, meet, interview or hire him."""
             on_call("offer_booking")
             emit("action", {"kind": "booking", "label": "Book a call", "url": booking_url})
-            return {"shown": "booking button"}
+            return {"shown": "booking button", "next": SHOWN}
 
         tools.append(offer_booking)
 
@@ -157,7 +160,7 @@ def build_tools(emit, on_call=lambda name: None):
             visitor asks for his résumé or CV."""
             on_call("offer_resume")
             emit("action", {"kind": "resume", "label": "View résumé", "url": resume_url})
-            return {"shown": "résumé button"}
+            return {"shown": "résumé button", "next": SHOWN}
 
         tools.append(offer_resume)
 

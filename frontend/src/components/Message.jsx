@@ -126,9 +126,16 @@ function ProjectCard({ card }) {
           ))}
         </ul>
         <div className="mt-auto flex gap-3 pt-1 text-sm">
-          <a href={card.repo} target="_blank" rel="noopener noreferrer" className="text-aurora hover:underline">
-            Code ↗
-          </a>
+          {card.repo && (
+            <a href={card.repo} target="_blank" rel="noopener noreferrer" className="text-aurora hover:underline">
+              Code ↗
+            </a>
+          )}
+          {card.details && (
+            <a href={card.details} target="_blank" rel="noopener noreferrer" className="text-aurora hover:underline">
+              Details ↗
+            </a>
+          )}
           {card.demo && (
             <a href={card.demo} target="_blank" rel="noopener noreferrer" className="text-aurora hover:underline">
               Live demo ↗

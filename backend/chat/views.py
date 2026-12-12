@@ -235,6 +235,21 @@ def generation_config(turn):
     )
 
 
+def text_only_config(turn):
+    """Config for a retry after tools ran but no text came back: no tools, and
+    the model is told what the visitor can already see."""
+    shown = ", ".join(turn.tools_called) or "nothing"
+    return types.GenerateContentConfig(
+        system_instruction=(
+            f"{turn.system_instruction}\n\nTools already ran for this reply ({shown}) and "
+            "their cards or buttons are on screen below your reply. Don't call tools now; "
+            "write your full reply to the visitor's last message."
+        ),
+        temperature=0.7,
+        max_output_tokens=turn.max_output_tokens,
+    )
+
+
 def ui_payload(turn):
     """Tool output for the JSON endpoint: {"cards": [...], "actions": [...]}."""
     cards = [card for event, data in turn.ui_events if event == "cards" for card in data["cards"]]
@@ -290,6 +305,11 @@ def ask(request):
             model=settings.GEMINI_MODEL, contents=turn.contents, config=generation_config(turn)
         )
         reply = (response.text or "").strip()
+        if not reply and turn.tools_called:
+            response = get_client().models.generate_content(
+                model=settings.GEMINI_MODEL, contents=turn.contents, config=text_only_config(turn)
+            )
+            reply = (response.text or "").strip()
     except Exception as exc:
         insights.record(turn, outcome=QuestionLog.ERROR, latency_ms=elapsed_ms(turn))
         return upstream_error(exc).as_response()
@@ -342,6 +362,16 @@ def stream_reply(turn):
                 if text := chunk_text(chunk):
                     reply += text
                     yield sse("delta", {"text": text})
+            if not reply and turn.tools_called:
+                # A tool ran but the model stopped without writing anything.
+                for chunk in get_client().models.generate_content_stream(
+                    model=settings.GEMINI_MODEL,
+                    contents=turn.contents,
+                    config=text_only_config(turn),
+                ):
+                    if text := chunk_text(chunk):
+                        reply += text
+                        yield sse("delta", {"text": text})
         except Exception as exc:
             outcome = QuestionLog.ERROR
             yield sse("error", upstream_error(exc).as_dict())
