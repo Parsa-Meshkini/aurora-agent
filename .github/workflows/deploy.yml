@@ -49,19 +49,23 @@ jobs:
           authkey: ${{ secrets.TS_AUTHKEY }}
           hostname: github-deploy-aurora
 
+      # Plain ssh rather than a third-party SSH action: the private key never
+      # leaves this job, and the repo only allows GitHub-owned/verified actions.
       - name: Deploy over SSH (via Tailscale)
-        uses: appleboy/ssh-action@v1.0.3
         env:
           AURORA_DIR: ${{ vars.AURORA_DIR || '/home/parsa/aurora-agent' }}
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          envs: AURORA_DIR
-          command_timeout: 20m
-          # No script_stop: it rewrites the script line by line, which breaks the
-          # multi-line function and if-blocks below. `set -eu` stops on errors.
-          script: |
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # The host is reached over Tailscale; the runner is ephemeral, so
+          # record its key on first contact.
+          timeout 20m ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new \
+            -o ServerAliveInterval=30 -o BatchMode=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" "AURORA_DIR='$AURORA_DIR' sh -s" <<'REMOTE'
             set -eu
             cd "$AURORA_DIR"
             [ -f backend/.env ] || { echo "backend/.env is missing in $AURORA_DIR"; exit 1; }
@@ -74,7 +78,7 @@ jobs:
 
             healthy() {
               # The container answers on localhost:8020; give it up to ~90s.
-              for i in $(seq 1 30); do
+              for _ in $(seq 1 30); do
                 if curl -fsS --max-time 4 http://127.0.0.1:8020/api/health/ | grep -q '"status":"ok"'; then
                   return 0
                 fi
@@ -95,10 +99,11 @@ jobs:
               if healthy; then echo "Rolled back; the previous version is serving."; else echo "The rollback is unhealthy too; check the server."; fi
               exit 1
             fi
+          REMOTE
 
       - name: Check the public site
         run: |
-          for i in $(seq 1 10); do
+          for _ in $(seq 1 10); do
             if curl -fsS --max-time 10 https://aurora.parsameshkini.com/api/health/ | grep -q '"model_configured":true'; then
               echo "https://aurora.parsameshkini.com is up."
               exit 0
