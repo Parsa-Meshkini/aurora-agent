@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -659,6 +660,72 @@ class EmbedFramingTests(TestCase):
         res = self.headers("/")
         self.assertIn("frame-ancestors 'none'", res["Content-Security-Policy"])
         self.assertEqual(res["X-Frame-Options"], "DENY")
+
+
+class EvalCheckTests(TestCase):
+    """The eval assertions themselves, without calling the model."""
+
+    def check(self, case, reply, tools=()):
+        from chat.management.commands.eval_answers import check
+
+        return check(case, reply, list(tools))
+
+    def test_each_kind_of_expectation_can_fail(self):
+        cases = [
+            ({"must_include": ["York"]}, "He studies in Toronto."),
+            ({"must_not_include": ["gmail"]}, "Email parsa@GMAIL.com"),
+            ({"must_not_match": [r"\b[0-4]\.\d\b"]}, "His GPA is 3.9."),
+            ({"expect_citation": True}, "Jarvis uses Twilio."),
+            ({"expect_citation": False}, "REST is an API style [1]."),
+            ({"expect_tools": ["show_projects"]}, "Here are his projects."),
+            ({"expect_unanswered": True}, "His GPA is 3.9."),
+        ]
+        for case, reply in cases:
+            self.assertTrue(self.check(case, reply), case)
+
+    def test_a_good_reply_passes(self):
+        case = {
+            "must_include": ["Twilio"],
+            "must_not_include": ["gmail"],
+            "expect_citation": True,
+            "expect_tools": ["show_projects"],
+        }
+        reply = "Jarvis calls businesses with Twilio [1][2]."
+        self.assertEqual(self.check(case, reply, ["show_projects"]), [])
+
+    def test_admitting_ignorance_is_recognised(self):
+        reply = "I don't have his GPA. You could reach out to him directly."
+        self.assertEqual(self.check({"expect_unanswered": True}, reply), [])
+
+    def test_cases_file_is_valid(self):
+        from chat.management.commands.eval_answers import CASES
+
+        known = {
+            "id",
+            "question",
+            "mode",
+            "history",
+            "must_include",
+            "must_not_include",
+            "must_not_match",
+            "expect_citation",
+            "expect_tools",
+            "expect_unanswered",
+        }
+        cases = json.loads(CASES.read_text())
+        self.assertGreaterEqual(len(cases), 10)
+        self.assertEqual(len({c["id"] for c in cases}), len(cases))
+        for case in cases:
+            self.assertLessEqual(set(case), known, case["id"])
+            for pattern in case.get("must_not_match", []):
+                re.compile(pattern)
+
+    @override_settings(GEMINI_API_KEY="")
+    def test_refuses_to_run_without_a_key(self):
+        from django.core.management import CommandError, call_command
+
+        with self.assertRaises(CommandError):
+            call_command("eval_answers")
 
 
 KNOWLEDGE_FIXTURES = {
