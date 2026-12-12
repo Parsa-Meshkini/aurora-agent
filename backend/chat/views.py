@@ -17,7 +17,7 @@ from rest_framework.throttling import AnonRateThrottle
 from . import insights, knowledge, sharing
 from .models import QuestionLog
 from .persona import JOB_MATCH_RULES, SYSTEM_INSTRUCTION, with_reference_material
-from .tools import build_tools
+from .tools import build_tools, promised_buttons
 
 logger = logging.getLogger(__name__)
 
@@ -246,6 +246,17 @@ def elapsed_ms(turn):
     return (time.monotonic() - turn.started) * 1000
 
 
+def keep_button_promises(turn, reply):
+    """Show a button the reply promises ("book a time with the button below")
+    when the model forgot to call its tool. Logged as "<tool>:auto"."""
+    shown = {data["kind"] for event, data in turn.ui_events if event == "action"}
+    tools = {tool.__name__: tool for tool in turn.tools}
+    for kind in sorted(promised_buttons(reply) - shown):
+        if tool := tools.get(f"offer_{kind}"):
+            tool()
+            turn.tools_called[-1] = f"offer_{kind}:auto"
+
+
 def reply_signature(turn, reply):
     """Signs the finished exchange so it can be shared later (chat/sharing.py)."""
     ui = ui_payload(turn)
@@ -284,6 +295,7 @@ def ask(request):
         return upstream_error(exc).as_response()
 
     reply = reply or FALLBACK_REPLY
+    keep_button_promises(turn, reply)
     insights.record(turn, outcome=insights.outcome_for(reply), latency_ms=elapsed_ms(turn))
     return Response(
         {
@@ -335,6 +347,7 @@ def stream_reply(turn):
             yield sse("error", upstream_error(exc).as_dict())
             return
 
+        keep_button_promises(turn, reply)
         for event, data in turn.ui_events[sent:]:
             yield sse(event, data)
 
