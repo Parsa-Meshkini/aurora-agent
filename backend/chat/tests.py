@@ -106,6 +106,9 @@ class AskTests(TestCase):
         self.assertIn("frame-ancestors 'none'", res["Content-Security-Policy"])
         self.assertEqual(res["Cache-Control"], "no-store")
         self.assertEqual(res["X-Frame-Options"], "DENY")
+        # Voice input needs the mic on our own origin, and nowhere else.
+        self.assertIn("microphone=(self)", res["Permissions-Policy"])
+        self.assertIn("camera=()", res["Permissions-Policy"])
 
 
 def chunk(text):
