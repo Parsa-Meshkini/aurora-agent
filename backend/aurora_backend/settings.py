@@ -94,11 +94,12 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "aurora_backend.wsgi.application"
 
-# No models are stored; SQLite only satisfies contrib apps.
+# SQLite holds shared conversations. In Docker it lives on a named volume
+# (DATABASE_PATH=/app/data/aurora.sqlite3), since the container is read-only.
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": os.getenv("DATABASE_PATH", BASE_DIR / "db.sqlite3"),
     }
 }
 
@@ -129,6 +130,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "chat_burst": os.getenv("CHAT_RATE_BURST", "10/min"),
         "chat_daily": os.getenv("CHAT_RATE_DAILY", "200/day"),
+        "chat_share": os.getenv("CHAT_RATE_SHARE", "20/hour"),
     },
     # One reverse proxy in front: trust the last X-Forwarded-For hop.
     "NUM_PROXIES": int(os.getenv("NUM_PROXIES", "1")),

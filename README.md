@@ -67,6 +67,7 @@ with layered rate limits and a daily spend cap on model calls.
 | 🎯 **Grounded, cited answers** | Aurora searches a knowledge base built from Parsa's project READMEs and cites what it used, with clickable source chips. A persona file sets the ground rules: no invented facts, no leaked instructions, never speaking on Parsa's behalf. |
 | 💼 **Recruiter mode** | Paste a job description and get a fit verdict, requirement-by-requirement evidence from Parsa's projects (cited), honest gaps worth asking about, and a next step. |
 | 🎙️ **Voice** | Ask out loud with the mic button; spoken questions get spoken answers, and any reply has a **Listen** button. Runs entirely in the browser (Web Speech API). |
+| 🔗 **Shareable chats** | One click publishes the conversation at `/s/<id>`. Every reply is HMAC-signed by the server, so a share link can only ever show what Aurora really said. Visitors can continue a shared chat. |
 | 🧰 **Agent tools** | Gemini can call tools mid-answer: show project cards, check Parsa's live GitHub activity, and offer **Book a call** / **View résumé** buttons. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
 | ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
@@ -216,6 +217,8 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 | `RESUME_URL` | none | Link to the résumé PDF; enables the résumé button |
 | `GITHUB_TOKEN` | none | Optional; raises GitHub's API rate limit for activity lookups |
 | `CHAT_MAX_TOOL_CALLS` | `3` | Tool calls allowed per reply |
+| `DATABASE_PATH` | `backend/db.sqlite3` (`/app/data/aurora.sqlite3` in Docker) | SQLite file for shared chats |
+| `CHAT_RATE_SHARE` | `20/hour` | Per-IP limit on creating share links |
 | `NUM_PROXIES` | `1` | Trusted proxy hops used to resolve the client IP |
 | `SECURE_HSTS_SECONDS` | `0` | Turn on only once HTTPS works |
 
@@ -272,6 +275,15 @@ events between deltas. Validation, rate-limit and budget errors still come back 
 codes above. A failure partway through a reply arrives as an `error` event with
 `{"error": "...", "detail": "..."}`.
 
+### `POST /api/share/` and `GET /api/share/<id>/`
+
+Every finished reply carries a `signature` (HMAC over the question, reply,
+sources, cards and buttons). `POST /api/share/` takes up to 20 signed turns
+(`{ "turns": [{ "question", "kind", "reply", "sources", "cards", "actions", "signature" }] }`),
+rejects any turn whose signature doesn't match, and returns `{ "id", "url": "/s/<id>" }`.
+Card and button links are resolved again when a share is opened, never stored
+from the client. Share pages and responses send `X-Robots-Tag: noindex`.
+
 ### `GET /api/health/`
 
 ```json
@@ -288,7 +300,7 @@ Defense in depth, from the edge to the container:
 | **Django** | Per-IP burst and daily throttles, a global daily model budget, input size limits, history trimming, spoof-resistant client IP resolution |
 | **Model** | 30 s timeout, quota errors shown to users as "busy", and a persona that refuses prompt-extraction attempts |
 | **Headers** | CSP, HSTS, `X-Frame-Options: DENY`, COOP, Permissions-Policy (microphone for this origin only, for voice), `Cache-Control: no-store` on API responses |
-| **Container** | Non-root UID, read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, 512 MB / 1 CPU / 128 PID limits, rotated logs, healthcheck with auto-restart |
+| **Container** | Non-root UID, read-only root filesystem (only the `aurora-data` volume is writable), all Linux capabilities dropped, `no-new-privileges`, 512 MB / 1 CPU / 128 PID limits, rotated logs, healthcheck with auto-restart |
 
 Found a vulnerability? Please report it privately as described in [SECURITY.md](SECURITY.md).
 
@@ -304,6 +316,10 @@ Found a vulnerability? Please report it privately as described in [SECURITY.md](
    `sudo certbot --nginx -d aurora.parsameshkini.com`.
 
 **Update:** `git pull && docker compose up -d --build`
+
+Shared chats live in the `aurora-data` Docker volume, and migrations run when
+the container starts. Back it up with
+`docker run --rm -v aurora-agent_aurora-data:/data -v "$PWD":/out alpine cp /data/aurora.sqlite3 /out/`.
 
 </details>
 
@@ -326,7 +342,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 - [x] Stream replies token by token (SSE)
 - [x] Retrieval over real project docs, with source citations
 - [x] Tool use: live GitHub activity, project cards, "book a call", résumé
-- [ ] Conversation sharing links and transcript export
+- [x] Conversation sharing links
 - [ ] Privacy-friendly analytics on the questions visitors ask most
 - [x] Voice input and spoken replies
 - [ ] Embeddable `<script>` widget for the main portfolio site
