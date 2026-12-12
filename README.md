@@ -69,6 +69,7 @@ with layered rate limits and a daily spend cap on model calls.
 | 🎙️ **Voice** | Ask out loud with the mic button; spoken questions get spoken answers, and any reply has a **Listen** button. Runs entirely in the browser (Web Speech API). |
 | 🔗 **Shareable chats** | One click publishes the conversation at `/s/<id>`. Every reply is HMAC-signed by the server, so a share link can only ever show what Aurora really said. Visitors can continue a shared chat. |
 | 📊 **Private insights** | A token-protected `/insights` dashboard: questions per day, most-asked questions, and the ones Aurora couldn't answer (so you know what to add). Anonymous: no IPs or cookies, 90-day retention. |
+| 🫧 **Embeddable widget** | One `<script>` tag adds a floating Aurora bubble to any allowed site; the chat opens in a panel (full-screen on phones). |
 | 🧰 **Agent tools** | Gemini can call tools mid-answer: show project cards, check Parsa's live GitHub activity, and offer **Book a call** / **View résumé** buttons. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
 | ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
@@ -161,6 +162,22 @@ edit [`backend/chat/persona.py`](backend/chat/persona.py), then swap the
 suggested questions in [`EmptyState.jsx`](frontend/src/components/EmptyState.jsx)
 and the branding in `frontend/public/`.
 
+## Embed on your site
+
+```html
+<script src="https://aurora.parsameshkini.com/embed.js" defer></script>
+```
+
+This adds a floating aurora bubble (bottom-right; `data-position="left"` moves it)
+that opens the chat in a panel, or full screen on phones. The chat runs in an
+iframe from Aurora's own origin, the widget's styles live in a shadow root so
+the host page's CSS can't touch it, and nothing loads until the bubble is
+clicked. Escape or × closes it.
+
+Only the sites listed in `EMBED_ALLOWED_ORIGINS` can frame the chat page, and
+only the chat page (`/`): `/insights`, `/s/…` and the API keep
+`frame-ancestors 'none'` and `X-Frame-Options: DENY`.
+
 ## Knowledge base
 
 Aurora answers questions about Parsa's work from Markdown files in
@@ -222,6 +239,7 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 | `CHAT_RATE_SHARE` | `20/hour` | Per-IP limit on creating share links |
 | `INSIGHTS_TOKEN` | none | Enables `/insights`; generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `INSIGHTS_RETENTION_DAYS` | `90` | Days to keep logged questions |
+| `EMBED_ALLOWED_ORIGINS` | `https://www.parsameshkini.com,https://parsameshkini.com` | Sites allowed to show the embed widget |
 | `NUM_PROXIES` | `1` | Trusted proxy hops used to resolve the client IP |
 | `SECURE_HSTS_SECONDS` | `0` | Turn on only once HTTPS works |
 
@@ -311,7 +329,7 @@ Defense in depth, from the edge to the container:
 | **nginx** | 30 req/min per IP on `/api/ask/`, 10 req/s site-wide, 20 connections per IP, 64 KB body cap, slow-client timeouts |
 | **Django** | Per-IP burst and daily throttles, a global daily model budget, input size limits, history trimming, spoof-resistant client IP resolution |
 | **Model** | 30 s timeout, quota errors shown to users as "busy", and a persona that refuses prompt-extraction attempts |
-| **Headers** | CSP, HSTS, `X-Frame-Options: DENY`, COOP, Permissions-Policy (microphone for this origin only, for voice), `Cache-Control: no-store` on API responses |
+| **Headers** | CSP, HSTS, `X-Frame-Options: DENY` (the chat page is frameable only by `EMBED_ALLOWED_ORIGINS`), COOP, Permissions-Policy (microphone for this origin only, for voice), `Cache-Control: no-store` on API responses |
 | **Container** | Non-root UID, read-only root filesystem (only the `aurora-data` volume is writable), all Linux capabilities dropped, `no-new-privileges`, 512 MB / 1 CPU / 128 PID limits, rotated logs, healthcheck with auto-restart |
 
 Found a vulnerability? Please report it privately as described in [SECURITY.md](SECURITY.md).
@@ -357,7 +375,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 - [x] Conversation sharing links
 - [x] Privacy-friendly analytics on the questions visitors ask most
 - [x] Voice input and spoken replies
-- [ ] Embeddable `<script>` widget for the main portfolio site
+- [x] Embeddable `<script>` widget for the main portfolio site
 
 ## Author
 

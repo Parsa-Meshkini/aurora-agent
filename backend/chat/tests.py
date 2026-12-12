@@ -625,6 +625,42 @@ class InsightsTests(TestCase):
         )
 
 
+class EmbedFramingTests(TestCase):
+    """Only the chat page may be framed, and only by the widget's host sites."""
+
+    def headers(self, path):
+        from django.http import HttpResponse
+        from django.middleware.clickjacking import XFrameOptionsMiddleware
+        from django.test import RequestFactory
+
+        from chat.middleware import SecurityHeadersMiddleware
+
+        # Same order as settings.MIDDLEWARE: ours wraps Django's X-Frame-Options.
+        stack = SecurityHeadersMiddleware(XFrameOptionsMiddleware(lambda r: HttpResponse("ok")))
+        return stack(RequestFactory().get(path))
+
+    @override_settings(EMBED_ALLOWED_ORIGINS=["https://www.parsameshkini.com"])
+    def test_chat_page_is_frameable_by_allowed_sites(self):
+        res = self.headers("/")
+        self.assertIn(
+            "frame-ancestors 'self' https://www.parsameshkini.com", res["Content-Security-Policy"]
+        )
+        self.assertNotIn("X-Frame-Options", res)
+
+    @override_settings(EMBED_ALLOWED_ORIGINS=["https://www.parsameshkini.com"])
+    def test_everything_else_stays_unframeable(self):
+        for path in ["/insights", "/s/abc123def456", "/api/ask/", "/api/insights/"]:
+            res = self.headers(path)
+            self.assertIn("frame-ancestors 'none'", res["Content-Security-Policy"], path)
+            self.assertEqual(res["X-Frame-Options"], "DENY", path)
+
+    @override_settings(EMBED_ALLOWED_ORIGINS=[])
+    def test_no_allowed_sites_means_no_framing(self):
+        res = self.headers("/")
+        self.assertIn("frame-ancestors 'none'", res["Content-Security-Policy"])
+        self.assertEqual(res["X-Frame-Options"], "DENY")
+
+
 KNOWLEDGE_FIXTURES = {
     "jarvis.md": """---
 title: Jarvis
