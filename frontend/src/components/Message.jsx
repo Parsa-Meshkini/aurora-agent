@@ -2,17 +2,25 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AuroraMark from "./AuroraMark";
 
-const CITATION = /(?<![\w\]])\[(\d{1,2})\](?!\()/g;
+// "[2]", "[1, 3]" -- but not array indexing like items[1] or Markdown links.
+const CITATION = /(?<!\w)\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()/g;
+const citationNumbers = (group) => group.split(",").map((n) => n.trim());
 
-// Turn "[2]" markers into links the renderer below shows as citation chips.
+// Turn citation markers into links the renderer below shows as chips.
 function linkCitations(content, sources) {
   if (!sources.length) return content;
   const known = new Set(sources.map((s) => String(s.id)));
-  return content.replace(CITATION, (match, n) => (known.has(n) ? `[${n}](#cite-${n})` : match));
+  return content.replace(CITATION, (match, group) => {
+    const numbers = citationNumbers(group);
+    if (!numbers.every((n) => known.has(n))) return match;
+    return numbers.map((n) => `[${n}](#cite-${n})`).join("");
+  });
 }
 
 function citedSources(content, sources) {
-  const cited = new Set([...content.matchAll(CITATION)].map((m) => Number(m[1])));
+  const cited = new Set(
+    [...content.matchAll(CITATION)].flatMap((m) => citationNumbers(m[1]).map(Number))
+  );
   return sources.filter((s) => cited.has(s.id));
 }
 
@@ -83,7 +91,57 @@ function AssistantRow({ children }) {
   );
 }
 
-export function AssistantMessage({ content, sources = [], streaming = false }) {
+function ProjectCard({ card }) {
+  return (
+    <article className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface/90 transition hover:border-aurora/40">
+      <div className="h-1 bg-gradient-to-r from-[#3ef2a0] via-[#38d2f8] to-[#a78bfa]" aria-hidden="true" />
+      <div className="flex flex-1 flex-col gap-2 p-3.5">
+        <h3 className="font-display text-[15px] font-semibold text-fg">{card.name}</h3>
+        <p className="text-sm leading-snug text-muted">{card.tagline}</p>
+        <ul className="flex flex-wrap gap-1.5" aria-label="Tech stack">
+          {card.stack.slice(0, 6).map((tech) => (
+            <li key={tech} className="rounded-md bg-raised px-1.5 py-0.5 text-[11px] text-fg/75">
+              {tech}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-auto flex gap-3 pt-1 text-sm">
+          <a href={card.repo} target="_blank" rel="noopener noreferrer" className="text-aurora hover:underline">
+            Code ↗
+          </a>
+          {card.demo && (
+            <a href={card.demo} target="_blank" rel="noopener noreferrer" className="text-aurora hover:underline">
+              Live demo ↗
+            </a>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+const ACTION_ICONS = {
+  booking: "M8 2v3M16 2v3M3.5 9h17M5 4.5h14A1.5 1.5 0 0 1 20.5 6v13a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V6A1.5 1.5 0 0 1 5 4.5Z",
+  resume: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h6",
+};
+
+function ActionButton({ action }) {
+  return (
+    <a
+      href={action.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-2 rounded-xl bg-aurora px-4 py-2 text-sm font-medium text-ink transition hover:bg-aurora/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aurora"
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={ACTION_ICONS[action.kind] ?? ACTION_ICONS.resume} />
+      </svg>
+      {action.label}
+    </a>
+  );
+}
+
+export function AssistantMessage({ content, sources = [], cards = [], actions = [], streaming = false }) {
   const cited = citedSources(content, sources);
   return (
     <AssistantRow>
@@ -94,6 +152,20 @@ export function AssistantMessage({ content, sources = [], streaming = false }) {
           {linkCitations(content, sources)}
         </ReactMarkdown>
       </div>
+      {cards.length > 0 && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {cards.map((card) => (
+            <ProjectCard key={card.id} card={card} />
+          ))}
+        </div>
+      )}
+      {actions.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {actions.map((action) => (
+            <ActionButton key={action.kind} action={action} />
+          ))}
+        </div>
+      )}
       {!streaming && cited.length > 0 && <SourceList sources={cited} />}
     </AssistantRow>
   );

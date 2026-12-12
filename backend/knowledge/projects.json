@@ -1,0 +1,45 @@
+[
+  {
+    "id": "jarvis",
+    "name": "Jarvis",
+    "tagline": "AI agent that finds real businesses, phones them with a natural voice, checks your calendar and books the appointment.",
+    "stack": ["FastAPI", "GPT-4o-mini", "Twilio", "ElevenLabs", "React", "PostgreSQL", "Redis", "Docker"],
+    "repo": "https://github.com/Parsa-Meshkini/Jarvis"
+  },
+  {
+    "id": "careerpilot",
+    "name": "CareerPilot",
+    "tagline": "AI agent that imports job postings, scores fit and skill gaps, tailors résumés and cover letters, and tracks every application.",
+    "stack": ["Java 17", "JavaFX", "Maven", "Gemini", "Gmail API", "Docker"],
+    "repo": "https://github.com/Parsa-Meshkini/CareerPilot"
+  },
+  {
+    "id": "weatherpulse",
+    "name": "WeatherPulse",
+    "tagline": "Weather dashboard with accounts, saved locations, AQI health insights, email alerts and a 7-day forecast.",
+    "stack": ["React", "Vite", "Django", "JWT", "Redis", "Docker"],
+    "repo": "https://github.com/Parsa-Meshkini/weatherpulse"
+  },
+  {
+    "id": "student-enrollment-system",
+    "name": "Student Enrollment System",
+    "tagline": "Course enrollment platform with atomic enroll/drop, seat-capacity limits and a password reset flow.",
+    "stack": ["Django REST Framework", "React", "PostgreSQL", "Docker"],
+    "repo": "https://github.com/Parsa-Meshkini/student-enrollment-system"
+  },
+  {
+    "id": "aurora",
+    "name": "Aurora",
+    "tagline": "This assistant: a Gemini-powered portfolio agent with streamed, cited answers and a live aurora sky.",
+    "stack": ["Django", "React", "Gemini", "Docker", "nginx"],
+    "repo": "https://github.com/Parsa-Meshkini/aurora-agent",
+    "demo": "https://aurora.parsameshkini.com"
+  },
+  {
+    "id": "leetcode",
+    "name": "LeetCode Problem Sets",
+    "tagline": "Daily LeetCode solutions organized by difficulty.",
+    "stack": ["Python"],
+    "repo": "https://github.com/Parsa-Meshkini/LeetCode_ProblemSets"
+  }
+]
