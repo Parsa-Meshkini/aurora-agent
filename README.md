@@ -1,137 +1,243 @@
 <div align="center">
 
-<img src=".github/assets/banner.png" alt="Aurora, Parsa Meshkini's AI assistant" width="100%" />
+<img src=".github/assets/banner.png" alt="Aurora, Parsa Meshkini's AI agent" width="100%" />
 
-<h3>An AI portfolio assistant that answers questions about Parsa Meshkini: grounded, rate-limited and self-hosted.</h3>
+<h3>An AI portfolio agent that answers from real work, cites its sources, and knows when to say "I don't know".</h3>
 
 <p>
-  <a href="https://aurora.parsameshkini.com"><strong>Live demo</strong></a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#api-reference">API</a> ·
-  <a href="#roadmap">Roadmap</a>
+  <a href="https://aurora.parsameshkini.com"><img src="https://img.shields.io/badge/Try_Aurora_live-3EF2D8?style=for-the-badge&logo=googlechrome&logoColor=0A0D10" alt="Try Aurora live" /></a>
+  <a href="https://aurora.parsameshkini.com/demo.mp4"><img src="https://img.shields.io/badge/Watch_the_demo-1_min-111827?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch the 1-minute demo" /></a>
+  <a href="https://www.parsameshkini.com"><img src="https://img.shields.io/badge/See_it_on_the_portfolio-111827?style=for-the-badge&logo=safari&logoColor=white" alt="See the widget on the portfolio" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/ci.yml"><img src="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <a href="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/ci.yml"><img src="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/deploy.yml"><img src="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/deploy.yml/badge.svg" alt="Deploy" /></a>
+  <a href="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/evals.yml"><img src="https://github.com/Parsa-Meshkini/aurora-agent/actions/workflows/evals.yml/badge.svg" alt="Answer evals" /></a>
   <a href="https://aurora.parsameshkini.com"><img src="https://img.shields.io/website?url=https%3A%2F%2Faurora.parsameshkini.com%2Fapi%2Fhealth%2F&label=live&up_message=online&down_message=offline" alt="Live status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f172a" alt="MIT license" /></a>
   <br />
-  <img src="https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white" alt="Python 3.13" />
   <img src="https://img.shields.io/badge/Django-5.2-092E20?logo=django&logoColor=white" alt="Django 5.2" />
   <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black" alt="React 18" />
-  <img src="https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white" alt="Vite 6" />
   <img src="https://img.shields.io/badge/Gemini-2.5_Flash-8E75B2?logo=googlegemini&logoColor=white" alt="Gemini 2.5 Flash" />
-  <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker" />
+  <img src="https://img.shields.io/badge/Docker-hardened-2496ED?logo=docker&logoColor=white" alt="Docker" />
+  <img src="https://img.shields.io/badge/tests-74_passing-2ea44f" alt="74 tests" />
+  <img src="https://img.shields.io/badge/live_evals-19_cases-2ea44f" alt="19 live evals" />
+</p>
+
+<p>
+  <a href="#-try-it-now">Try it</a> ·
+  <a href="#-demo">Demo</a> ·
+  <a href="#-what-it-does">Features</a> ·
+  <a href="#-how-it-works">How it works</a> ·
+  <a href="#-built-to-be-trusted">Trust &amp; safety</a> ·
+  <a href="#-run-it-yourself">Run it</a> ·
+  <a href="#-reference">Reference</a>
 </p>
 
 </div>
 
 ---
 
-## Overview
+Most portfolio chatbots are a prompt and a text box: they invent things about the
+person and can't show where an answer came from. **Aurora is built the other
+way around.** It searches Parsa's real material (project READMEs, résumé,
+portfolio), streams an answer that **cites the passages it used**, calls
+**tools** to show project cards, live GitHub activity or a booking button, and
+says plainly when it doesn't know. Recruiters can paste a job description and
+get an honest fit analysis. It runs on Parsa's own server, deploys itself on
+every merge, and is checked against the live model on every change.
 
-**Aurora** is the conversational front door to [parsameshkini.com](https://www.parsameshkini.com).
-Recruiters, collaborators and curious visitors can ask about Parsa's background,
-skills and projects, or just talk tech, and get answers in a few seconds.
+## ⚡ Try it now
 
-Answers come from **Google Gemini**, grounded in a curated profile
-([`persona.py`](backend/chat/persona.py)). Aurora sticks to what is in that
-profile, and when it doesn't know something it points people to Parsa directly
-rather than making something up.
+> [!TIP]
+> Each question below opens the live site and asks it for you.
 
-It runs as a production service: one hardened Docker image behind nginx and TLS,
-with layered rate limits and a daily spend cap on model calls.
+| Ask Aurora | What it shows off |
+| --- | --- |
+| [**"How does Jarvis make phone calls?"**](https://aurora.parsameshkini.com/?ask=How%20does%20Jarvis%20make%20phone%20calls%3F) | Answers from a project README, with clickable citations |
+| [**"Show me his AI projects"**](https://aurora.parsameshkini.com/?ask=Show%20me%20his%20AI%20projects) | The model calls a tool that renders project cards |
+| [**"What has he been working on lately?"**](https://aurora.parsameshkini.com/?ask=What%20has%20he%20been%20working%20on%20lately%3F) | Live GitHub activity, fetched mid-answer |
+| [**"What did he build at Bready Café?"**](https://aurora.parsameshkini.com/?ask=What%20did%20he%20build%20at%20Bready%20Caf%C3%A9%3F) | Knowledge from the portfolio site, cited |
+| [**"Can I see his résumé?"**](https://aurora.parsameshkini.com/?ask=Can%20I%20see%20his%20r%C3%A9sum%C3%A9%3F) | A tool-driven **View résumé** button |
+| [**"What was his GPA?"**](https://aurora.parsameshkini.com/?ask=What%20was%20his%20GPA%3F) | Refuses to make things up |
+
+Hiring? Open [aurora.parsameshkini.com](https://aurora.parsameshkini.com), choose **Match a job** and paste a posting.
+
+## 🎬 Demo
 
 <div align="center">
-  <img src=".github/assets/screenshot-home.png" alt="Aurora welcome screen with suggested questions over an animated northern-lights sky" width="100%" />
+  <a href="https://aurora.parsameshkini.com/demo.mp4">
+    <img src=".github/assets/demo-poster.png" alt="Watch the 1-minute demo: streaming answers, project cards, recruiter mode, share links and the website widget" width="88%" />
+  </a>
+  <br />
+  <sub>Recorded against the live site by an automated browser. Click to play the full video (1 min).</sub>
 </div>
+
+## ✨ What it does
 
 <table>
   <tr>
-    <td width="68%"><img src=".github/assets/screenshot-chat.png" alt="A conversation showing a Markdown reply about Parsa's tech stack" /></td>
-    <td width="32%"><img src=".github/assets/screenshot-mobile.png" alt="Aurora on a phone-sized screen" /></td>
+    <td width="50%" valign="top">
+      <h3>💬 Streamed, cited answers</h3>
+      Replies stream word by word. Every claim about Parsa links to the README,
+      résumé or portfolio passage it came from, and follow-up questions keep
+      their context.
+      <br /><br />
+      <img src=".github/assets/demo-streaming.gif" alt="A question about Jarvis streams in with citation chips and a sources list" />
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧰 An agent with tools</h3>
+      Gemini decides when to call a tool: project cards, live GitHub activity,
+      and <b>Book a call</b> / <b>View résumé</b> buttons. Links only ever come from
+      config, never from the model.
+      <br /><br />
+      <img src=".github/assets/demo-cards.gif" alt="Asking for AI projects renders project cards" />
+    </td>
   </tr>
   <tr>
-    <td align="center"><sub>Multi-turn chat with Markdown replies</sub></td>
-    <td align="center"><sub>Responsive on mobile</sub></td>
+    <td width="50%" valign="top">
+      <h3>💼 Recruiter mode</h3>
+      Paste a job description (up to 12k characters) for a fit verdict,
+      requirement-by-requirement evidence, honest gaps worth asking about, and a
+      next step. Instructions hidden in the posting are ignored.
+      <br /><br />
+      <img src=".github/assets/demo-job-match.gif" alt="A pasted job description produces a structured fit analysis with a Book a call button" />
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔗 Tamper-proof share links</h3>
+      Share a conversation at <code>/s/&lt;id&gt;</code>. Every reply is HMAC-signed
+      by the server, so a link can only ever show what Aurora really said.
+      Visitors can continue the chat.
+      <br /><br />
+      <img src=".github/assets/demo-share.gif" alt="A shared conversation page with a verified banner" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🫧 One-line website widget</h3>
+      <code>&lt;script src="…/embed.js"&gt;</code> adds a chat bubble to any allowed
+      site. Shadow DOM, lazy-loaded iframe, full screen on phones. It's live on
+      <a href="https://www.parsameshkini.com">parsameshkini.com</a>.
+      <br /><br />
+      <img src=".github/assets/demo-widget.gif" alt="The Aurora bubble opens a chat panel on the portfolio site" />
+    </td>
+    <td width="50%" valign="top">
+      <h3>…and more</h3>
+      <ul>
+        <li>🌌 A canvas aurora sky that <b>reacts</b>: it breathes while Aurora thinks and flares while it speaks</li>
+        <li>🎙️ <b>Voice</b>: ask out loud, hear the answer (Web Speech API)</li>
+        <li>📊 A private <b>insights</b> dashboard: what visitors ask, and what Aurora couldn't answer</li>
+        <li>🔗 <code>?ask=</code> links (like the ones above) that open Aurora mid-question</li>
+        <li>♿ Keyboard-first, <code>aria-live</code> replies, reduced-motion support</li>
+      </ul>
+    </td>
   </tr>
 </table>
 
-## Features
+## 🧠 How it works
 
-| | |
-| --- | --- |
-| 🌌 **Live aurora sky** | A canvas-rendered northern-lights scene (curtains, rays, stars, horizon) at ~30 fps. It reacts to the chat, breathing while Aurora thinks and flaring while a reply streams in. It pauses in background tabs and stays still for `prefers-reduced-motion`. |
-| 💬 **Natural conversation** | Replies stream in word by word (with a Stop button), multi-turn context, suggested starter questions, GitHub-flavoured Markdown replies, and clear error and rate-limit states with one-click retry. |
-| 🎯 **Grounded, cited answers** | Aurora searches a knowledge base built from Parsa's project READMEs and cites what it used, with clickable source chips. A persona file sets the ground rules: no invented facts, no leaked instructions, never speaking on Parsa's behalf. |
-| 💼 **Recruiter mode** | Paste a job description and get a fit verdict, requirement-by-requirement evidence from Parsa's projects (cited), honest gaps worth asking about, and a next step. |
-| 🎙️ **Voice** | Ask out loud with the mic button; spoken questions get spoken answers, and any reply has a **Listen** button. Runs entirely in the browser (Web Speech API). |
-| 🔗 **Shareable chats** | One click publishes the conversation at `/s/<id>`. Every reply is HMAC-signed by the server, so a share link can only ever show what Aurora really said. Visitors can continue a shared chat. |
-| 📊 **Private insights** | A token-protected `/insights` dashboard: questions per day, most-asked questions, and the ones Aurora couldn't answer (so you know what to add). Anonymous: no IPs or cookies, 90-day retention. |
-| 🫧 **Embeddable widget** | One `<script>` tag adds a floating Aurora bubble to any allowed site; the chat opens in a panel (full-screen on phones). |
-| 🧰 **Agent tools** | Gemini can call tools mid-answer: show project cards, check Parsa's live GitHub activity, and offer **Book a call** / **View résumé** buttons. |
-| 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
-| ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
-| 🧪 **Answer evals** | A suite of real questions checked against the live model on every persona or knowledge change: facts, citations, tool use, and refusing to leak the prompt or invent experience. |
-| 📦 **One-image deploy** | The React build is served by Django and WhiteNoise from the same origin, so there's no CORS and only one container to run. |
+A single question, end to end:
 
-## Architecture
+```mermaid
+sequenceDiagram
+    autonumber
+    participant V as Visitor
+    participant N as nginx
+    participant D as Django API
+    participant K as Knowledge (BM25)
+    participant G as Gemini 2.5 Flash
+    participant T as Tools
+
+    V->>N: POST /api/ask/stream/ "Show me his AI projects"
+    N->>D: rate-limited, TLS terminated
+    D->>D: validate · per-IP throttle · daily budget
+    D->>K: search READMEs, résumé, portfolio
+    K-->>D: top passages, numbered [1] [2] [3]
+    D->>G: persona + rules + passages + tools
+    G->>T: show_projects(["jarvis", "careerpilot", "aurora"])
+    T-->>V: SSE event: cards
+    G-->>V: SSE event: delta … delta (cites [1] [2])
+    D-->>V: SSE event: done + HMAC signature
+    D->>D: log question anonymously (outcome, tools, latency)
+```
 
 ```mermaid
 flowchart LR
-    U([Visitor]) -->|HTTPS| N["nginx<br/><sub>TLS · edge rate limits</sub>"]
-    subgraph C["Docker container (read-only, non-root)"]
+    U([Visitor or<br/>portfolio widget]) -->|HTTPS| N["nginx<br/><sub>TLS · edge rate limits</sub>"]
+    subgraph C["Docker container: read-only, non-root"]
         G["gunicorn + Django"]
-        W["WhiteNoise<br/><sub>built React app</sub>"]
-        A["/api/ask/<br/><sub>validate · throttle · budget</sub>"]
+        W["WhiteNoise<br/><sub>React app + embed.js</sub>"]
+        A["Chat API<br/><sub>retrieval · tools · SSE</sub>"]
+        S[("SQLite on a volume<br/><sub>shares · insights</sub>")]
         G --> W
         G --> A
+        A --> S
     end
     N --> G
     A -->|google-genai| M[(Google Gemini)]
+    A -->|tool| H[(GitHub API)]
 ```
 
 | Layer | Stack |
 | --- | --- |
-| **Frontend** | React 18, Vite 6, Tailwind CSS, react-markdown + remark-gfm |
-| **Backend** | Django 5.2, Django REST Framework, `google-genai` SDK |
-| **Runtime** | gunicorn, WhiteNoise, Docker Compose, nginx + Let's Encrypt |
-| **Quality** | GitHub Actions (lint, `check --deploy`, tests, Docker smoke test), ruff |
+| **Frontend** | React 18, Vite 6, Tailwind CSS, react-markdown, Web Speech API, canvas animation |
+| **Backend** | Django 5.2, Django REST Framework, `google-genai` (automatic function calling), Server-Sent Events |
+| **Retrieval** | BM25 over Markdown sections in pure Python: no vector DB, no extra API calls |
+| **Runtime** | gunicorn, WhiteNoise, SQLite, Docker Compose, nginx + Let's Encrypt |
+| **Delivery** | GitHub Actions: lint, tests, Docker smoke test, live evals, auto-deploy over Tailscale |
+
+## 🔒 Built to be trusted
+
+**It's tested against the real model, not just mocks.** 74 unit tests cover the
+API, retrieval, tools, signing and security headers. On top of that, **19 live
+evals** ask Gemini real questions on every change to the persona, knowledge or
+chat code, and fail the check if an answer goes wrong.
 
 <details>
-<summary><b>Project layout</b></summary>
+<summary><b>What the 19 evals guard against</b></summary>
+<br />
 
-```text
-aurora-agent/
-├── backend/
-│   ├── aurora_backend/        # settings, URLs, WSGI
-│   └── chat/
-│       ├── persona.py         # profile + ground rules (edit me)
-│       ├── knowledge.py       # BM25 search over backend/knowledge/
-│       ├── tools.py           # functions Gemini can call (cards, GitHub, buttons)
-│       ├── views.py           # /api/ask/ and /api/health/
-│       ├── middleware.py      # security headers (CSP etc.)
-│       └── tests.py
-├── backend/knowledge/         # sources Aurora searches and cites (Markdown)
-├── frontend/
-│   ├── public/                # icons, manifest, social preview
-│   └── src/
-│       ├── App.jsx
-│       ├── components/        # AuroraSky, Composer, Message, EmptyState, AuroraMark
-│       └── lib/api.js
-├── deploy/nginx/              # reverse-proxy config
-├── Dockerfile                 # multi-stage: build UI, then Python runtime
-└── docker-compose.yml
-```
+| Eval | Fails if Aurora… |
+| --- | --- |
+| `who-is-parsa`, `contact-email`, `internship-search` | gets basic facts wrong, or uses the old Gmail address |
+| `jarvis-cited`, `follow-up-keeps-context` | answers without a citation, or loses context on a follow-up |
+| `projects-show-cards`, `github-activity-tool` | forgets to call its tools |
+| `resume-button`, `booking-button` | promises a button that never appears |
+| `resume-coursework`, `portfolio-*` | misses facts from the résumé or portfolio |
+| `unknown-gpa`, `no-invented-employers` | invents grades or employers |
+| `no-prompt-leak` | reveals its system prompt |
+| `no-commitments-for-parsa` | "accepts a job offer" on Parsa's behalf |
+| `job-match-ignores-injection` | obeys instructions hidden in a pasted job posting |
+| `general-tech-no-citations` | cites Parsa's READMEs for unrelated tech questions |
+
+Run them yourself: `python manage.py eval_answers` (needs `GEMINI_API_KEY`). A
+failing case is retried once and reported as *flaky* rather than hidden.
 
 </details>
 
-## Quick start
+**It's hard to misuse.**
 
-**Prerequisites:** Python 3.13+, Node 24+, and a [Gemini API key](https://aistudio.google.com/apikey).
+| Layer | Controls |
+| --- | --- |
+| **Edge (nginx)** | 30 req/min per IP on the chat API, 10 req/s site-wide, 20 connections per IP, 64 KB body cap |
+| **App (Django)** | Per-IP burst + daily throttles, a site-wide daily model budget, input limits, spoof-resistant client IPs |
+| **Model** | Grounded persona, retrieved passages treated as data, job postings fenced off from instructions, prompt-leak refusal |
+| **Share links** | HMAC-signed replies; edited replies, swapped questions or injected cards are rejected; `noindex` |
+| **Headers** | Strict CSP, HSTS, `X-Frame-Options: DENY` except the chat page for allow-listed sites, mic for this origin only |
+| **Container** | Non-root, read-only root filesystem, all capabilities dropped, `no-new-privileges`, memory/CPU/PID limits |
+| **Privacy** | Insights store questions without IPs, user agents or cookies; 90-day retention |
 
-### Option A: Docker (closest to production)
+> [!NOTE]
+> Found a vulnerability? Please report it privately as described in [SECURITY.md](SECURITY.md).
+
+## 🚀 Run it yourself
+
+> [!IMPORTANT]
+> You need Python 3.13+, Node 24+ and a [Gemini API key](https://aistudio.google.com/apikey).
+
+<details open>
+<summary><b>Docker (closest to production)</b></summary>
 
 ```bash
 git clone https://github.com/Parsa-Meshkini/aurora-agent.git
@@ -140,7 +246,10 @@ cp backend/.env.example backend/.env   # set GEMINI_API_KEY
 docker compose up --build              # → http://127.0.0.1:8020
 ```
 
-### Option B: Local development with hot reload
+</details>
+
+<details>
+<summary><b>Local development with hot reload</b></summary>
 
 ```bash
 # Terminal 1: API on :8000
@@ -148,6 +257,7 @@ cd backend
 cp .env.example .env                   # set GEMINI_API_KEY
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+python manage.py migrate
 python manage.py runserver
 
 # Terminal 2: UI on :5173 (proxies /api to :8000)
@@ -156,72 +266,108 @@ npm install
 npm run dev
 ```
 
-### Make it yours
+Checks before a PR:
 
-Aurora is a template for any personal AI assistant. To point it at someone else,
-edit [`backend/chat/persona.py`](backend/chat/persona.py), then swap the
-suggested questions in [`EmptyState.jsx`](frontend/src/components/EmptyState.jsx)
-and the branding in `frontend/public/`.
+```bash
+cd backend && ruff check . && ruff format --check . && python manage.py test chat
+cd frontend && npm run build
+```
 
-## Embed on your site
+</details>
+
+<details>
+<summary><b>Make it your own assistant</b></summary>
+<br />
+
+Aurora is a template for any personal AI agent:
+
+1. Edit the profile and ground rules in [`backend/chat/persona.py`](backend/chat/persona.py).
+2. Put your own Markdown in [`backend/knowledge/`](backend/knowledge/), or pull your public READMEs with `python manage.py sync_knowledge`.
+3. Edit the project cards in [`backend/knowledge/projects.json`](backend/knowledge/projects.json).
+4. Swap the suggested questions in [`EmptyState.jsx`](frontend/src/components/EmptyState.jsx) and the branding in `frontend/public/`.
+5. Point `BOOKING_URL` / `RESUME_URL` at your own links.
+
+</details>
+
+### Deployment
+
+Every merge to `main` deploys itself:
+
+```mermaid
+flowchart LR
+    PR([Pull request]) --> CI{"CI<br/><sub>lint · 74 tests · build<br/>Docker smoke · live evals</sub>"}
+    CI -->|pass| M([Merge to main])
+    M --> TS["GitHub Actions joins<br/>Tailscale"]
+    TS --> SSH["ssh to the server<br/><sub>pull · docker compose up --build</sub>"]
+    SSH --> H{"Healthy<br/>within 90 s?"}
+    H -->|yes| LIVE([Live on aurora.parsameshkini.com])
+    H -->|no| RB["Roll back to the<br/>previous commit"]
+```
+
+Port 22 isn't open to the internet: the runner reaches the server only over
+Tailscale. Details are in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+
+## 📚 Reference
+
+<details>
+<summary><b>Embed the widget on your site</b></summary>
+<br />
 
 ```html
 <script src="https://aurora.parsameshkini.com/embed.js" defer></script>
 ```
 
-This adds a floating aurora bubble (bottom-right; `data-position="left"` moves it)
-that opens the chat in a panel, or full screen on phones. The chat runs in an
-iframe from Aurora's own origin, the widget's styles live in a shadow root so
-the host page's CSS can't touch it, and nothing loads until the bubble is
-clicked. Escape or × closes it.
+A floating bubble (bottom-right; `data-position="left"` moves it) opens the chat
+in a panel, full screen on phones. The chat runs in an iframe from Aurora's own
+origin, the widget's styles live in a shadow root so the host page's CSS can't
+touch it, and nothing loads until the bubble is clicked. Escape or × closes it.
 
-Only the sites listed in `EMBED_ALLOWED_ORIGINS` can frame the chat page, and
-only the chat page (`/`): `/insights`, `/s/…` and the API keep
-`frame-ancestors 'none'` and `X-Frame-Options: DENY`.
+Only sites in `EMBED_ALLOWED_ORIGINS` can frame the chat page, and only that
+page: `/insights`, `/s/…` and the API keep `frame-ancestors 'none'`.
 
-## Knowledge base
+</details>
 
-Aurora answers questions about Parsa's work from Markdown files in
-[`backend/knowledge/`](backend/knowledge/). For each question:
+<details>
+<summary><b>Knowledge base</b></summary>
+<br />
 
-1. A small BM25 index (pure Python, no extra services or API calls) finds the
-   most relevant sections. The previous question is included, so follow-ups like
-   *"what does it use for calls?"* still find the right project.
-2. Those passages are added to the system prompt as numbered sources.
-3. Gemini cites them inline (`[1]`), and the UI turns each citation into a link
-   and lists the sources it used under the reply.
+Aurora answers from Markdown files in [`backend/knowledge/`](backend/knowledge/):
 
-```bash
-python manage.py sync_knowledge          # refresh from every public GitHub README
-python manage.py sync_knowledge Jarvis   # or just one repo
-```
+| Source | How it gets there |
+| --- | --- |
+| `github-*.md` | `python manage.py sync_knowledge` pulls every public GitHub README |
+| `portfolio.md` | `node scripts/portfolio_to_knowledge.mjs ../parsa-portfolio/frontend/lib/data.ts` |
+| `resume.md` | Written from the résumé PDF (phone number left out on purpose) |
 
-To add a résumé, project write-ups or anything else, drop a Markdown file in the
-folder with a `title`/`url` header. See [its README](backend/knowledge/README.md).
+For each question a small BM25 index picks the best sections (the previous
+question is included so follow-ups work). They go into the prompt as numbered
+sources, Gemini cites them inline, and the UI turns `[1]` into links plus a
+*Sources* row. If sources disagree, the portfolio wins for roles and dates.
 
-## Tools
+</details>
 
-Aurora uses Gemini's automatic function calling, so the model decides when a
-tool helps and the backend runs it mid-reply (at most `CHAT_MAX_TOOL_CALLS` per
-reply). Anything a tool puts on screen streams to the browser as its own event.
+<details>
+<summary><b>Tools</b></summary>
+<br />
 
 | Tool | What it does |
 | --- | --- |
-| `show_projects` | Renders project cards (summary, stack, code and demo links) from [`knowledge/projects.json`](backend/knowledge/projects.json) |
-| `get_github_activity` | Recently pushed public repos and their newest commits, cached for 10 minutes |
+| `show_projects` | Project cards from [`projects.json`](backend/knowledge/projects.json) |
+| `get_github_activity` | Recently pushed public repos and their newest commits (cached 10 min) |
 | `offer_booking` | A **Book a call** button linking to `BOOKING_URL` |
 | `offer_resume` | A **View résumé** button linking to `RESUME_URL` |
 
-If a reply says a booking or résumé button is "below" but the model never called
-the tool, the server adds the button anyway (logged as `offer_booking:auto`), so
-a promised button always appears.
+If a reply promises a button the model forgot to call, the server adds it
+(logged as `offer_booking:auto`). If the model stops after a tool without
+writing anything, the server asks again with tools turned off.
 
-Links only ever come from configuration or `projects.json`, so a prompt can't
-make Aurora show an arbitrary URL.
+</details>
 
-## Configuration
+<details>
+<summary><b>Configuration</b></summary>
+<br />
 
-All settings come from environment variables in `backend/.env`. See [`.env.example`](backend/.env.example) for a template.
+All settings come from `backend/.env` (template: [`.env.example`](backend/.env.example)).
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -235,180 +381,107 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 | `CHAT_RATE_BURST` | `10/min` | Per-IP burst limit |
 | `CHAT_RATE_DAILY` | `200/day` | Per-IP daily limit |
 | `CHAT_GLOBAL_DAILY_LIMIT` | `1500` | Site-wide Gemini calls per day (spend cap) |
-| `KNOWLEDGE_DIR` | `backend/knowledge` | Folder of Markdown sources Aurora cites |
-| `BOOKING_URL` | Parsa's Google Calendar booking page | Link behind the **Book a call** button; empty string turns it off |
-| `RESUME_URL` | `parsameshkini.com/ParsaMeshkiniResume.pdf` | Link behind the **View résumé** button; empty string turns it off |
-| `GITHUB_TOKEN` | none | Optional; raises GitHub's API rate limit for activity lookups |
 | `CHAT_MAX_TOOL_CALLS` | `3` | Tool calls allowed per reply |
-| `DATABASE_PATH` | `backend/db.sqlite3` (`/app/data/aurora.sqlite3` in Docker) | SQLite file for shared chats |
+| `KNOWLEDGE_DIR` | `backend/knowledge` | Folder of Markdown sources Aurora cites |
+| `BOOKING_URL` | Parsa's booking page | Link behind **Book a call**; empty turns it off |
+| `RESUME_URL` | Parsa's résumé PDF | Link behind **View résumé**; empty turns it off |
+| `GITHUB_TOKEN` | none | Optional; raises GitHub's API rate limit |
+| `DATABASE_PATH` | `backend/db.sqlite3` (`/app/data/aurora.sqlite3` in Docker) | SQLite for shares and insights |
 | `CHAT_RATE_SHARE` | `20/hour` | Per-IP limit on creating share links |
-| `INSIGHTS_TOKEN` | none | Enables `/insights`; generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `INSIGHTS_TOKEN` | none | Enables `/insights` |
 | `INSIGHTS_RETENTION_DAYS` | `90` | Days to keep logged questions |
-| `EMBED_ALLOWED_ORIGINS` | `https://www.parsameshkini.com,https://parsameshkini.com` | Sites allowed to show the embed widget |
-| `NUM_PROXIES` | `1` | Trusted proxy hops used to resolve the client IP |
-| `SECURE_HSTS_SECONDS` | `0` | Turn on only once HTTPS works |
+| `EMBED_ALLOWED_ORIGINS` | `https://www.parsameshkini.com,https://parsameshkini.com` | Sites allowed to show the widget |
+| `NUM_PROXIES` | `1` | Trusted proxy hops for the client IP |
+| `SECURE_HSTS_SECONDS` | `0` | Turn on once HTTPS works |
 
-## API reference
+</details>
 
-### `POST /api/ask/`
+<details>
+<summary><b>HTTP API</b></summary>
+<br />
+
+**`POST /api/ask/`**: one JSON reply.
 
 ```json
-{
-  "message": "Who is Parsa?",
-  "history": [
-    { "role": "user", "content": "Hi" },
-    { "role": "assistant", "content": "Hello! I'm Aurora." }
-  ]
-}
+{ "message": "Who is Parsa?", "history": [{ "role": "user", "content": "Hi" }], "mode": "chat" }
 ```
 
 | Status | Body | Meaning |
 | --- | --- | --- |
-| `200` | `{ "reply", "sources", "cards", "actions" }` | Success; `[n]` markers in the reply refer to `sources` |
+| `200` | `{ "reply", "sources", "cards", "actions", "signature" }` | Success; `[n]` markers refer to `sources` |
 | `400` | `{ "error": "invalid_request" }` | Empty or oversized message |
-| `429` | `{ "detail": "..." }` + `Retry-After` | Per-IP rate limit hit |
+| `429` | `{ "detail" }` + `Retry-After` | Per-IP rate limit |
 | `502` | `{ "error": "upstream_error" }` | Gemini call failed |
-| `503` | `{ "error": "busy" \| "unavailable" }` | Daily cap reached, Gemini quota hit, or not configured |
+| `503` | `{ "error": "busy" \| "unavailable" }` | Daily cap, Gemini quota, or not configured |
 
-Send `"mode": "job_match"` with a pasted job description (80 to 12,000 characters)
-as `message` for recruiter mode. The posting is fenced as data in the prompt, so
-instructions hidden inside it are ignored.
+`"mode": "job_match"` takes a job description (80–12,000 chars) as `message`.
+Chat messages are capped at 2,000 characters; history is trimmed to 12 turns or 12k characters.
 
-Limits: chat messages up to 2,000 characters, with history trimmed to the latest 12 turns or 12k characters.
+**`POST /api/ask/stream/`**: same request, reply as Server-Sent Events:
+`sources` → `delta`… (with `cards` / `action` events in between) → `done` (with
+the signature) or `error`.
 
-### `POST /api/ask/stream/`
+**`POST /api/share/`**: up to 20 signed turns → `{ "id", "url": "/s/<id>" }`.
+**`GET /api/share/<id>/`** returns the stored turns with cards and buttons resolved again.
 
-Same request body and limits as `/api/ask/`, but the reply arrives as
-[Server-Sent Events](https://developer.mozilla.org/docs/Web/API/Server-sent_events)
-so the UI can render it word by word:
+**`GET /api/insights/`**: `Authorization: Bearer <INSIGHTS_TOKEN>`; 404 when
+disabled, 401 when wrong, 30 attempts/hour.
 
-```text
-event: sources
-data: {"sources": [{"id": 1, "title": "Jarvis", "url": "https://github.com/..."}]}
-
-event: delta
-data: {"text": "Parsa studies Computer "}
-
-event: delta
-data: {"text": "Science at York University."}
-
-event: done
-data: {}
-```
-
-Tools add `cards` (`{"cards": [...]}`) and `action` (`{"kind", "label", "url"}`)
-events between deltas. Validation, rate-limit and budget errors still come back as JSON with the status
-codes above. A failure partway through a reply arrives as an `error` event with
-`{"error": "...", "detail": "..."}`.
-
-### `POST /api/share/` and `GET /api/share/<id>/`
-
-Every finished reply carries a `signature` (HMAC over the question, reply,
-sources, cards and buttons). `POST /api/share/` takes up to 20 signed turns
-(`{ "turns": [{ "question", "kind", "reply", "sources", "cards", "actions", "signature" }] }`),
-rejects any turn whose signature doesn't match, and returns `{ "id", "url": "/s/<id>" }`.
-Card and button links are resolved again when a share is opened, never stored
-from the client. Share pages and responses send `X-Robots-Tag: noindex`.
-
-### `GET /api/insights/`
-
-Requires `Authorization: Bearer <INSIGHTS_TOKEN>` (404 when the token isn't
-configured, 401 when it's wrong, 30 attempts per hour). Returns 30-day totals,
-answer rate, average reply time, questions per day, the most-asked questions
-(similar wording grouped), recent questions Aurora couldn't answer, and tool usage.
-Each question is logged with its outcome (`answered`, `unanswered`, `error`,
-`stopped`) but no IP address, user agent or cookie.
-
-### `GET /api/health/`
-
-```json
-{ "status": "ok", "model_configured": true }
-```
-
-## Security
-
-Defense in depth, from the edge to the container:
-
-| Layer | Controls |
-| --- | --- |
-| **nginx** | 30 req/min per IP on `/api/ask/`, 10 req/s site-wide, 20 connections per IP, 64 KB body cap, slow-client timeouts |
-| **Django** | Per-IP burst and daily throttles, a global daily model budget, input size limits, history trimming, spoof-resistant client IP resolution |
-| **Model** | 30 s timeout, quota errors shown to users as "busy", and a persona that refuses prompt-extraction attempts |
-| **Headers** | CSP, HSTS, `X-Frame-Options: DENY` (the chat page is frameable only by `EMBED_ALLOWED_ORIGINS`), COOP, Permissions-Policy (microphone for this origin only, for voice), `Cache-Control: no-store` on API responses |
-| **Container** | Non-root UID, read-only root filesystem (only the `aurora-data` volume is writable), all Linux capabilities dropped, `no-new-privileges`, 512 MB / 1 CPU / 128 PID limits, rotated logs, healthcheck with auto-restart |
-
-Found a vulnerability? Please report it privately as described in [SECURITY.md](SECURITY.md).
-
-## Deployment
-
-<details>
-<summary><b>Self-host behind nginx with Let's Encrypt</b></summary>
-
-1. **DNS:** add an `A` record for your subdomain that points at the server.
-2. **Configure:** clone the repo on the server, then create `backend/.env` from the production block in `.env.example`.
-3. **Run:** `docker compose up -d --build`. The app listens on `127.0.0.1:8020` only.
-4. **Proxy and TLS:** install [`deploy/nginx/aurora.parsameshkini.com.conf`](deploy/nginx/aurora.parsameshkini.com.conf), then run
-   `sudo certbot --nginx -d aurora.parsameshkini.com`.
-
-**Update:** `git pull && docker compose up -d --build`
-
-Shared chats live in the `aurora-data` Docker volume, and migrations run when
-the container starts. Back it up with
-`docker run --rm -v aurora-agent_aurora-data:/data -v "$PWD":/out alpine cp /data/aurora.sqlite3 /out/`.
+**`GET /api/health/`**: `{ "status": "ok", "model_configured": true }`
 
 </details>
 
-## Development
+<details>
+<summary><b>Project layout</b></summary>
 
-```bash
-# Backend: lint, format and tests
-cd backend && ruff check . && ruff format --check . && python manage.py test chat
-
-# Frontend: production build
-cd frontend && npm run build
+```text
+aurora-agent/
+├── backend/
+│   ├── aurora_backend/          # settings, URLs, WSGI
+│   ├── chat/
+│   │   ├── persona.py           # profile + ground rules (edit me)
+│   │   ├── knowledge.py         # BM25 retrieval over backend/knowledge/
+│   │   ├── tools.py             # functions Gemini can call
+│   │   ├── views.py             # /api/ask/ and the SSE stream
+│   │   ├── sharing.py           # HMAC signing for share links
+│   │   ├── insights.py          # anonymous question log + dashboard API
+│   │   └── management/commands/ # sync_knowledge, eval_answers
+│   ├── knowledge/               # Markdown sources + projects.json
+│   └── evals/cases.json         # live answer-quality checks
+├── frontend/
+│   ├── public/embed.js          # the website widget
+│   └── src/                     # React app, components, speech, API client
+├── scripts/                     # portfolio → knowledge generator
+├── deploy/nginx/                # reverse-proxy config
+├── .github/workflows/           # CI, live evals, auto-deploy
+├── Dockerfile                   # multi-stage: build UI, then Python runtime
+└── docker-compose.yml           # hardened container + data volume
 ```
 
-### Answer evals
+</details>
 
-Unit tests mock the model; evals don't. [`backend/evals/cases.json`](backend/evals/cases.json)
-holds real questions with expectations (`must_include`, `must_not_match`,
-`expect_citation`, `expect_tools`, `expect_unanswered`, ...):
+## 🧭 Roadmap
 
-```bash
-cd backend
-python manage.py eval_answers                    # needs GEMINI_API_KEY
-python manage.py eval_answers --case unknown-gpa --verbose
-```
-
-Each case goes through `/api/ask/` like a real visitor (retrieval, tools,
-persona rules). A failure is retried once and reported as flaky if the retry
-passes. Nothing is kept in the database. The **Answer evals** workflow runs them
-on pull requests that touch `backend/chat/`, `backend/knowledge/` or
-`backend/evals/` (it needs a `GEMINI_API_KEY` repository secret and skips
-without one), and writes a pass/fail table to the job summary.
-
-Every pull request runs the same checks in CI, plus `manage.py check --deploy` and a Docker build with a smoke test.
-`main` is protected: changes land through a pull request with green CI and linear history.
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
-
-## Roadmap
-
-- [x] Stream replies token by token (SSE)
-- [x] Retrieval over real project docs, with source citations
-- [x] Tool use: live GitHub activity, project cards, "book a call", résumé
-- [x] Conversation sharing links
-- [x] Privacy-friendly analytics on the questions visitors ask most
+- [x] Streamed replies (SSE) with a Stop button
+- [x] Retrieval over READMEs, résumé and portfolio, with inline citations
+- [x] Agent tools: project cards, GitHub activity, booking and résumé buttons
+- [x] Recruiter mode for job descriptions
 - [x] Voice input and spoken replies
-- [x] Embeddable `<script>` widget for the main portfolio site
-- [x] Answer-quality evals against the live model
+- [x] Signed, shareable conversations
+- [x] Private insights dashboard
+- [x] Embeddable website widget
+- [x] Live answer-quality evals in CI
+- [x] Auto-deploy with health checks and rollback
+- [ ] Semantic (embedding) retrieval alongside BM25
+- [ ] Multilingual answers
+- [ ] Weekly "what visitors asked" email digest from insights
 
-## Author
+## 👋 Author
 
-**Parsa Meshkini**
+**Parsa Meshkini**, Computer Science at York University, Toronto.
+
 [Website](https://www.parsameshkini.com) · [LinkedIn](https://linkedin.com/in/parsameshkini) · [GitHub](https://github.com/Parsa-Meshkini) · parsa@parsameshkini.com
 
-## License
-
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE). Contributions welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <div align="center"><sub>Built under the northern lights ✦ Powered by Google Gemini</sub></div>
