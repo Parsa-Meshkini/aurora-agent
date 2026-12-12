@@ -20,7 +20,7 @@ export function shareableTurns(messages) {
     }));
 }
 
-export function ShareButton({ messages }) {
+export function ShareButton({ messages, compact = false }) {
   const [state, setState] = useState({ status: "idle" }); // idle | sharing | done | error
   const turns = shareableTurns(messages);
   if (!turns.length) return null;
@@ -48,7 +48,7 @@ export function ShareButton({ messages }) {
         type="button"
         onClick={share}
         disabled={state.status === "sharing"}
-        className="rounded-lg px-3 py-1.5 text-sm text-muted transition hover:bg-surface hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora disabled:opacity-60"
+        className={`rounded-lg py-1.5 text-sm text-muted transition hover:bg-surface hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora disabled:opacity-60 ${compact ? "px-2" : "px-3"}`}
       >
         {state.status === "sharing" ? "Sharing…" : "Share"}
       </button>
