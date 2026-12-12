@@ -18,6 +18,7 @@ const MAX_HISTORY_TURN_CHARS = 4000;
 const EMBEDDED = new URLSearchParams(window.location.search).has("embed") && window.parent !== window;
 
 const SHARE_PATH = /^\/s\/([\w-]{6,16})\/?$/;
+const MAX_ASK_LINK_CHARS = 300;
 
 // A stored shared turn back into the question and reply messages.
 function messagesFromShare(turns) {
@@ -82,6 +83,21 @@ export default function App() {
         document.title = `${chat.title} · Aurora`;
       })
       .catch(() => setShared({ status: "missing" }));
+  }, []);
+
+  // Links like /?ask=Who%20is%20Parsa%3F open Aurora and ask straight away
+  // (used by the README and the portfolio). Read once, then removed from the URL
+  // so a refresh doesn't ask again.
+  const askedFromLink = useRef(false);
+  useEffect(() => {
+    if (askedFromLink.current || SHARE_PATH.test(window.location.pathname)) return;
+    const url = new URL(window.location.href);
+    const question = url.searchParams.get("ask")?.trim().slice(0, MAX_ASK_LINK_CHARS);
+    if (!question) return;
+    askedFromLink.current = true;
+    url.searchParams.delete("ask");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    send(question);
   }, []);
 
   function leaveShared() {
