@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://aurora.parsameshkini.com"><img src="https://img.shields.io/badge/Try_Aurora_live-3EF2D8?style=for-the-badge&logo=googlechrome&logoColor=0A0D10" alt="Try Aurora live" /></a>
-  <a href=".github/assets/demo.mp4"><img src="https://img.shields.io/badge/Watch_the_demo-1_min-111827?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch the 1-minute demo" /></a>
+  <a href="https://aurora.parsameshkini.com/demo.mp4"><img src="https://img.shields.io/badge/Watch_the_demo-1_min-111827?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch the 1-minute demo" /></a>
   <a href="https://www.parsameshkini.com"><img src="https://img.shields.io/badge/See_it_on_the_portfolio-111827?style=for-the-badge&logo=safari&logoColor=white" alt="See the widget on the portfolio" /></a>
 </p>
 
@@ -67,11 +67,11 @@ Hiring? Open [aurora.parsameshkini.com](https://aurora.parsameshkini.com), choos
 ## 🎬 Demo
 
 <div align="center">
-  <a href=".github/assets/demo.mp4">
+  <a href="https://aurora.parsameshkini.com/demo.mp4">
     <img src=".github/assets/demo-poster.png" alt="Watch the 1-minute demo: streaming answers, project cards, recruiter mode, share links and the website widget" width="88%" />
   </a>
   <br />
-  <sub>Recorded against the live site by an automated browser. Click to play the full video (1 min, MP4).</sub>
+  <sub>Recorded against the live site by an automated browser. Click to play the full video (1 min).</sub>
 </div>
 
 ## ✨ What it does
