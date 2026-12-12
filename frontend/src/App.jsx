@@ -210,7 +210,8 @@ export default function App() {
     <div className="relative flex h-full flex-col">
       <AuroraSky activity={activity} />
 
-      <header className="relative z-10 border-b border-line/60 bg-ink/70 backdrop-blur">
+      {/* Above <main> so popups that drop out of the header (Share) aren't covered. */}
+      <header className="relative z-20 border-b border-line/60 bg-ink/70 backdrop-blur">
         {/* In the widget, leave room for its close button in the top-right corner. */}
         {/* The widget panel is ~400px wide, so its header is tighter. */}
         <div

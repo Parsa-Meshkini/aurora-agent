@@ -31,10 +31,15 @@ export function ShareButton({ messages, compact = false }) {
       const url = new URL((await shareChat(turns)).url, window.location.origin).href;
       let copied = false;
       try {
-        await navigator.clipboard.writeText(url);
+        // Clipboard can be blocked, or hang without focus (e.g. inside the embed
+        // iframe); give it a second, then show the link either way.
+        await Promise.race([
+          navigator.clipboard.writeText(url),
+          new Promise((_, reject) => setTimeout(reject, 1000)),
+        ]);
         copied = true;
       } catch {
-        // Clipboard can be blocked; the link is shown either way.
+        // Not copied; the link is shown for manual copying.
       }
       setState({ status: "done", url, copied });
     } catch (err) {
@@ -43,7 +48,9 @@ export function ShareButton({ messages, compact = false }) {
   }
 
   return (
-    <div className="relative">
+    // In the narrow widget the popup is anchored to the whole header (not this
+    // button) so it spans the panel instead of hanging off its left edge.
+    <div className={compact ? "" : "relative"}>
       <button
         type="button"
         onClick={share}
@@ -55,7 +62,9 @@ export function ShareButton({ messages, compact = false }) {
       {(state.status === "done" || state.status === "error") && (
         <div
           role="status"
-          className="fade-in absolute right-0 top-11 z-20 w-72 rounded-xl border border-line bg-surface p-3 text-sm shadow-[0_8px_30px_rgb(0_0_0/0.45)]"
+          className={`fade-in absolute z-20 rounded-xl border border-line bg-surface p-3 text-sm shadow-[0_8px_30px_rgb(0_0_0/0.45)] ${
+            compact ? "inset-x-3 top-14" : "right-0 top-11 w-72"
+          }`}
         >
           {state.status === "done" ? (
             <>
