@@ -154,9 +154,10 @@ KNOWLEDGE_DIR = Path(os.getenv("KNOWLEDGE_DIR", BASE_DIR / "knowledge"))
 GITHUB_USERNAME = os.getenv("GITHUB_USERNAME", "Parsa-Meshkini")
 # Optional: raises GitHub's API rate limit for the activity tool and sync_knowledge.
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
-# Buttons Aurora can offer; each tool is only enabled when its URL is set.
-BOOKING_URL = os.getenv("BOOKING_URL", "")
-RESUME_URL = os.getenv("RESUME_URL", "")
+# Buttons Aurora can offer (Google Calendar booking page, résumé PDF). Set either
+# to an empty string to turn that button off.
+BOOKING_URL = os.getenv("BOOKING_URL", "https://calendar.app.google/yFkCXzsntSHesvcA6")
+RESUME_URL = os.getenv("RESUME_URL", "https://www.parsameshkini.com/ParsaMeshkiniResume.pdf")
 # Sites allowed to frame the chat page with the embed widget (/embed.js).
 EMBED_ALLOWED_ORIGINS = env_list(
     "EMBED_ALLOWED_ORIGINS", "https://www.parsameshkini.com,https://parsameshkini.com"

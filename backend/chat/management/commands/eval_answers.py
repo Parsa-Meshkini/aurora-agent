@@ -13,6 +13,7 @@ case fails. Needs GEMINI_API_KEY; nothing it does is kept in the database.
 import json
 import logging
 import re
+import time
 from pathlib import Path
 
 from django.conf import settings
@@ -25,6 +26,9 @@ from chat.insights import outcome_for
 from chat.models import QuestionLog
 
 CASES = Path(settings.BASE_DIR) / "evals" / "cases.json"
+# Gemini rate limits show up as 503 "busy"; that's not a wrong answer, so wait.
+BUSY_RETRIES = 4
+BUSY_WAIT_SECONDS = 20
 CITATION = re.compile(r"(?<!\w)\[\d{1,2}(?:\s*,\s*\d{1,2})*\]")
 
 
@@ -44,7 +48,8 @@ def check(case, reply, tools):
     if "expect_citation" in case and bool(CITATION.search(reply)) != case["expect_citation"]:
         failures.append("no citation" if case["expect_citation"] else "unexpected citation")
     for tool in case.get("expect_tools", []):
-        if tool not in tools:
+        # "<tool>:auto" means the server showed a button the reply promised.
+        if tool not in tools and f"{tool}:auto" not in tools:
             failures.append(f"didn't call {tool} (called {tools or 'nothing'})")
     if "expect_unanswered" in case:
         unanswered = outcome_for(reply) == QuestionLog.UNANSWERED
@@ -118,7 +123,13 @@ class Command(BaseCommand):
             "history": spec.get("history", []),
             "mode": spec.get("mode", "chat"),
         }
-        res = client.post("/api/ask/", body, content_type="application/json")
+        for _ in range(BUSY_RETRIES):
+            res = client.post("/api/ask/", body, content_type="application/json")
+            if res.status_code != 503 or res.json().get("error") != "busy":
+                break
+            self.stdout.write(f"        model busy, waiting {BUSY_WAIT_SECONDS}s…")
+            time.sleep(BUSY_WAIT_SECONDS)
+            cache.clear()
         if res.status_code != 200:
             return "", [], f"HTTP {res.status_code}: {res.content[:200]!r}"
         log = QuestionLog.objects.order_by("-id").first()
