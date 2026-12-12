@@ -212,18 +212,21 @@ export default function App() {
 
       <header className="relative z-10 border-b border-line/60 bg-ink/70 backdrop-blur">
         {/* In the widget, leave room for its close button in the top-right corner. */}
-        <div className={`mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 ${EMBEDDED ? "pr-14" : ""}`}>
-          <AuroraMark className="h-6 w-6" />
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+        {/* The widget panel is ~400px wide, so its header is tighter. */}
+        <div
+          className={`mx-auto flex h-14 max-w-3xl items-center px-4 ${EMBEDDED ? "gap-1 pr-14" : "gap-3"}`}
+        >
+          <AuroraMark className="h-6 w-6 shrink-0" />
+          <div className={`flex flex-1 items-baseline gap-2 ${EMBEDDED ? "ml-1.5" : "min-w-0"}`}>
             <h1 className="font-display text-lg font-semibold tracking-tight">Aurora</h1>
             <span className="hidden truncate text-sm text-muted sm:inline">by Parsa Meshkini</span>
           </div>
-          {!shared && !busy && <ShareButton messages={messages} />}
+          {!shared && !busy && <ShareButton messages={messages} compact={EMBEDDED} />}
           {!isEmpty && (
             <button
               type="button"
               onClick={newChat}
-              className="rounded-lg px-3 py-1.5 text-sm text-muted transition hover:bg-surface hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora"
+              className={`rounded-lg py-1.5 text-sm text-muted ${EMBEDDED ? "px-2" : "px-3"} transition hover:bg-surface hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora`}
             >
               New chat
             </button>
@@ -233,9 +236,13 @@ export default function App() {
               href="/"
               target="_blank"
               rel="noopener"
-              className="rounded-lg px-2 py-1.5 text-sm text-muted transition hover:bg-surface hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora"
+              aria-label="Open Aurora in a new tab"
+              title="Open Aurora in a new tab"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-surface hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora"
             >
-              Open full ↗
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+              </svg>
             </a>
           ) : (
             <a
