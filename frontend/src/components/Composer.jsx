@@ -1,4 +1,5 @@
 import { forwardRef, useLayoutEffect, useRef, useImperativeHandle } from "react";
+import { canListen, useDictation } from "../lib/speech";
 
 const MODES = {
   chat: {
@@ -21,6 +22,12 @@ const Composer = forwardRef(function Composer(
 ) {
   const { maxChars, minChars, maxHeight, placeholder } = MODES[mode];
   const textareaRef = useRef(null);
+  const dictation = useDictation({
+    onText: onChange,
+    // Speaking a question sends it, like pressing Enter.
+    onDone: (text) => !busy && text.length <= maxChars && onSubmit(text, { voice: true }),
+  });
+  const showMic = canListen && mode === "chat";
   useImperativeHandle(ref, () => ({ focus: () => textareaRef.current?.focus() }));
 
   useLayoutEffect(() => {
@@ -101,7 +108,26 @@ const Composer = forwardRef(function Composer(
             {value.length}/{maxChars}
           </span>
         )}
-        {busy && onStop ? (
+        {showMic && !busy && (
+        <button
+          type="button"
+          onClick={() => (dictation.listening ? dictation.stop() : dictation.start(value))}
+          aria-pressed={dictation.listening}
+          aria-label={dictation.listening ? "Stop listening" : "Ask with your voice"}
+          title={dictation.listening ? "Listening… tap to stop" : "Ask with your voice"}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aurora ${
+            dictation.listening
+              ? "mic-live bg-danger/15 text-danger"
+              : "text-muted hover:bg-raised hover:text-fg"
+          }`}
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+          </svg>
+        </button>
+      )}
+      {busy && onStop ? (
           <button
             type="button"
             onClick={onStop}

@@ -60,7 +60,17 @@ body {
   to { visibility: hidden; }
 }
 
+/* Pulsing ring on the mic while it's listening. */
+.mic-live {
+  animation: mic-pulse 1.4s ease-out infinite;
+}
+@keyframes mic-pulse {
+  0%   { box-shadow: 0 0 0 0 rgb(var(--danger) / 0.45); }
+  100% { box-shadow: 0 0 0 10px rgb(var(--danger) / 0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .mic-live,
   .typing-dot,
   .fade-in,
   .is-streaming > :last-child::after {

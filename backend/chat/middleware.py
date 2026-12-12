@@ -13,7 +13,8 @@ CONTENT_SECURITY_POLICY = "; ".join(
     ]
 )
 
-PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+# Microphone is allowed for this origin only: voice questions (Web Speech API).
+PERMISSIONS_POLICY = "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"
 
 
 class SecurityHeadersMiddleware:

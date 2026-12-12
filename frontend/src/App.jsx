@@ -5,6 +5,7 @@ import Composer from "./components/Composer";
 import EmptyState from "./components/EmptyState";
 import { AssistantMessage, ErrorNotice, TypingIndicator, UserMessage } from "./components/Message";
 import { askStream } from "./lib/api";
+import { speak, stopSpeaking } from "./lib/speech";
 
 let nextId = 0;
 const makeId = () => ++nextId;
@@ -26,9 +27,10 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy, error]);
 
-  async function send(text, priorMessages = messages, sendMode = "chat") {
+  async function send(text, priorMessages = messages, sendMode = "chat", { aloud = false } = {}) {
     setError(null);
     setBusy(true);
+    stopSpeaking();
     const history = priorMessages.map(({ role, content }) => ({
       role,
       content: content.slice(0, MAX_HISTORY_TURN_CHARS),
@@ -76,6 +78,8 @@ export default function App() {
         },
       });
       updateReply(() => ({ streaming: false }));
+      // A question asked by voice gets its answer read back.
+      if (aloud && received) speak(replyId, received);
     } catch (err) {
       if (err.name === "AbortError") {
         // Keep whatever arrived before Stop was pressed.
@@ -95,11 +99,11 @@ export default function App() {
     abortRef.current?.abort();
   }
 
-  function submitDraft(text) {
+  function submitDraft(text, { voice = false } = {}) {
     setDraft("");
     // A job match is a one-off; follow-up questions go back to normal chat.
     setMode("chat");
-    send(text, messages, mode);
+    send(text, messages, mode, { aloud: voice });
   }
 
   function retry() {
@@ -115,6 +119,7 @@ export default function App() {
 
   function newChat() {
     stop();
+    stopSpeaking();
     setMode("chat");
     setMessages([]);
     setError(null);
@@ -167,6 +172,7 @@ export default function App() {
                 ) : (
                   <AssistantMessage
                     key={m.id}
+                    id={m.id}
                     content={m.content}
                     sources={m.sources}
                     cards={m.cards}
