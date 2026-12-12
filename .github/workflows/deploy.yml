@@ -1,0 +1,109 @@
+# Deploy Aurora on every push to main (and on demand from the Actions tab).
+#
+# Joins the Tailscale network, SSHes into the server over Tailscale (port 22 is
+# not open to the internet), pulls main, rebuilds the container, and checks it
+# is healthy. If the new version doesn't come up healthy, it rolls back to the
+# previous commit and the run fails.
+#
+# Repository secrets:
+#   TS_AUTHKEY       Tailscale auth key (reusable + ephemeral). Expires after at
+#                    most 90 days; replace it before then (same as the portfolio).
+#   DEPLOY_HOST      Server's Tailscale IP
+#   DEPLOY_USER      SSH user
+#   SSH_PRIVATE_KEY  Private key whose public half is in the user's authorized_keys
+# Optional repository variable:
+#   AURORA_DIR       Checkout on the server (default /home/parsa/aurora-agent).
+#                    Snap Docker can't read /opt, so keep it under the home folder.
+#
+# Server prerequisites (already in place for the portfolio deploy):
+#   - passwordless sudo for docker, e.g. in /etc/sudoers.d/github-deploy:
+#       parsa ALL=(ALL) NOPASSWD: /snap/bin/docker, /usr/sbin/nginx -t, /usr/bin/systemctl reload nginx
+#   - backend/.env in AURORA_DIR (untracked, so updating the checkout leaves it alone)
+
+name: Deploy Aurora
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never run two deploys at once, and never cancel one halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: https://aurora.parsameshkini.com
+    steps:
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          hostname: github-deploy-aurora
+
+      - name: Deploy over SSH (via Tailscale)
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          AURORA_DIR: ${{ vars.AURORA_DIR || '/home/parsa/aurora-agent' }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          envs: AURORA_DIR
+          command_timeout: 20m
+          # No script_stop: it rewrites the script line by line, which breaks the
+          # multi-line function and if-blocks below. `set -eu` stops on errors.
+          script: |
+            set -eu
+            cd "$AURORA_DIR"
+            [ -f backend/.env ] || { echo "backend/.env is missing in $AURORA_DIR"; exit 1; }
+
+            previous=$(git rev-parse HEAD)
+            previous_short=$(git rev-parse --short HEAD)
+            git fetch --quiet origin main
+            git reset --hard origin/main
+            echo "Deploying $(git log -1 --format='%h %s') (was $previous_short)"
+
+            healthy() {
+              # The container answers on localhost:8020; give it up to ~90s.
+              for i in $(seq 1 30); do
+                if curl -fsS --max-time 4 http://127.0.0.1:8020/api/health/ | grep -q '"status":"ok"'; then
+                  return 0
+                fi
+                sleep 3
+              done
+              return 1
+            }
+
+            sudo docker compose up -d --build
+            if healthy; then
+              echo "Aurora is healthy."
+              sudo docker image prune -f >/dev/null
+            else
+              echo "New version failed its health check; rolling back to $previous_short."
+              sudo docker compose logs --tail=80 aurora || true
+              git reset --hard "$previous"
+              sudo docker compose up -d --build
+              if healthy; then echo "Rolled back; the previous version is serving."; else echo "The rollback is unhealthy too; check the server."; fi
+              exit 1
+            fi
+
+      - name: Check the public site
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS --max-time 10 https://aurora.parsameshkini.com/api/health/ | grep -q '"model_configured":true'; then
+              echo "https://aurora.parsameshkini.com is up."
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "::error::The public health check failed."
+          exit 1
