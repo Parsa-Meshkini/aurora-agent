@@ -73,6 +73,7 @@ with layered rate limits and a daily spend cap on model calls.
 | 🧰 **Agent tools** | Gemini can call tools mid-answer: show project cards, check Parsa's live GitHub activity, and offer **Book a call** / **View résumé** buttons. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
 | ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
+| 🧪 **Answer evals** | A suite of real questions checked against the live model on every persona or knowledge change: facts, citations, tool use, and refusing to leak the prompt or invent experience. |
 | 📦 **One-image deploy** | The React build is served by Django and WhiteNoise from the same origin, so there's no CORS and only one container to run. |
 
 ## Architecture
@@ -363,6 +364,25 @@ cd backend && ruff check . && ruff format --check . && python manage.py test cha
 cd frontend && npm run build
 ```
 
+### Answer evals
+
+Unit tests mock the model; evals don't. [`backend/evals/cases.json`](backend/evals/cases.json)
+holds real questions with expectations (`must_include`, `must_not_match`,
+`expect_citation`, `expect_tools`, `expect_unanswered`, ...):
+
+```bash
+cd backend
+python manage.py eval_answers                    # needs GEMINI_API_KEY
+python manage.py eval_answers --case unknown-gpa --verbose
+```
+
+Each case goes through `/api/ask/` like a real visitor (retrieval, tools,
+persona rules). A failure is retried once and reported as flaky if the retry
+passes. Nothing is kept in the database. The **Answer evals** workflow runs them
+on pull requests that touch `backend/chat/`, `backend/knowledge/` or
+`backend/evals/` (it needs a `GEMINI_API_KEY` repository secret and skips
+without one), and writes a pass/fail table to the job summary.
+
 Every pull request runs the same checks in CI, plus `manage.py check --deploy` and a Docker build with a smoke test.
 `main` is protected: changes land through a pull request with green CI and linear history.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
@@ -376,6 +396,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 - [x] Privacy-friendly analytics on the questions visitors ask most
 - [x] Voice input and spoken replies
 - [x] Embeddable `<script>` widget for the main portfolio site
+- [x] Answer-quality evals against the live model
 
 ## Author
 
