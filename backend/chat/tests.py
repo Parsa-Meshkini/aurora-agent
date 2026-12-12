@@ -662,6 +662,53 @@ class EmbedFramingTests(TestCase):
         self.assertEqual(res["X-Frame-Options"], "DENY")
 
 
+@override_settings(
+    GEMINI_API_KEY="test-key", BOOKING_URL="https://cal.example/p", RESUME_URL="https://x/r.pdf"
+)
+class ButtonPromiseTests(TestCase):
+    """A reply that says "button below" always gets its button."""
+
+    def setUp(self):
+        cache.clear()
+        self.client_mock = MagicMock()
+        patcher = patch("chat.views.get_client", return_value=self.client_mock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_detects_promised_buttons(self):
+        from chat.tools import promised_buttons
+
+        self.assertEqual(
+            promised_buttons("Book a time using the booking button below."), {"booking"}
+        )
+        self.assertEqual(promised_buttons("Use the button to open his résumé."), {"resume"})
+        self.assertEqual(promised_buttons("You can email him to schedule a call."), set())
+        self.assertEqual(promised_buttons("Press the send button. He reads every CV."), set())
+
+    def test_missing_button_is_added_and_logged_as_auto(self):
+        self.client_mock.models.generate_content.return_value = SimpleNamespace(
+            text="Sure! You can schedule a call using the booking button below."
+        )
+        body = self.client.post(
+            "/api/ask/", {"message": "How do I book a call?"}, content_type="application/json"
+        ).json()
+        self.assertEqual([a["kind"] for a in body["actions"]], ["booking"])
+        self.assertEqual(QuestionLog.objects.get().tools, ["offer_booking:auto"])
+
+    def test_no_duplicate_when_the_tool_was_called(self):
+        def fake_stream(model, contents, config):
+            next(t for t in config.tools if t.__name__ == "offer_resume")()
+            yield chunk("Open his résumé with the button below.")
+
+        self.client_mock.models.generate_content_stream.side_effect = fake_stream
+        res = self.client.post(
+            "/api/ask/stream/", {"message": "resume?"}, content_type="application/json"
+        )
+        actions = [d for e, d in AskStreamTests.events(res) if e == "action"]
+        self.assertEqual([a["kind"] for a in actions], ["resume"])
+        self.assertEqual(QuestionLog.objects.get().tools, ["offer_resume"])
+
+
 class EvalCheckTests(TestCase):
     """The eval assertions themselves, without calling the model."""
 

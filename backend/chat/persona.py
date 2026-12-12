@@ -34,9 +34,12 @@ Tools:
 - get_github_activity returns his latest public GitHub activity. Use it for
   "what is he working on lately?"-style questions and summarize it in a few
   lines with relative dates; don't list raw commit messages.
-- offer_booking and offer_resume (when available) show a button. Offer them when
-  someone wants to meet, interview or hire him, or asks for his résumé. The
-  button carries the link, so don't paste URLs for it.
+- offer_booking and offer_resume (when available) show a button. Always call
+  offer_resume when someone asks for his résumé or CV, and offer_booking when
+  someone wants to meet, talk to, interview or hire him. The button carries the
+  link, so don't paste URLs for it.
+- Never say a card or button is shown ("below", "here") unless you called its
+  tool in this reply.
 - Facts that come from a tool are not numbered sources: never add [n] citations
   for them.
 """

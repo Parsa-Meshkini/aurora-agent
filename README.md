@@ -209,8 +209,12 @@ reply). Anything a tool puts on screen streams to the browser as its own event.
 | --- | --- |
 | `show_projects` | Renders project cards (summary, stack, code and demo links) from [`knowledge/projects.json`](backend/knowledge/projects.json) |
 | `get_github_activity` | Recently pushed public repos and their newest commits, cached for 10 minutes |
-| `offer_booking` | A **Book a call** button. Only enabled when `BOOKING_URL` is set |
-| `offer_resume` | A **View résumé** button. Only enabled when `RESUME_URL` is set |
+| `offer_booking` | A **Book a call** button linking to `BOOKING_URL` |
+| `offer_resume` | A **View résumé** button linking to `RESUME_URL` |
+
+If a reply says a booking or résumé button is "below" but the model never called
+the tool, the server adds the button anyway (logged as `offer_booking:auto`), so
+a promised button always appears.
 
 Links only ever come from configuration or `projects.json`, so a prompt can't
 make Aurora show an arbitrary URL.
@@ -232,8 +236,8 @@ All settings come from environment variables in `backend/.env`. See [`.env.examp
 | `CHAT_RATE_DAILY` | `200/day` | Per-IP daily limit |
 | `CHAT_GLOBAL_DAILY_LIMIT` | `1500` | Site-wide Gemini calls per day (spend cap) |
 | `KNOWLEDGE_DIR` | `backend/knowledge` | Folder of Markdown sources Aurora cites |
-| `BOOKING_URL` | none | Cal.com / Google Calendar booking link; enables the booking button |
-| `RESUME_URL` | none | Link to the résumé PDF; enables the résumé button |
+| `BOOKING_URL` | Parsa's Google Calendar booking page | Link behind the **Book a call** button; empty string turns it off |
+| `RESUME_URL` | `parsameshkini.com/ParsaMeshkiniResume.pdf` | Link behind the **View résumé** button; empty string turns it off |
 | `GITHUB_TOKEN` | none | Optional; raises GitHub's API rate limit for activity lookups |
 | `CHAT_MAX_TOOL_CALLS` | `3` | Tool calls allowed per reply |
 | `DATABASE_PATH` | `backend/db.sqlite3` (`/app/data/aurora.sqlite3` in Docker) | SQLite file for shared chats |

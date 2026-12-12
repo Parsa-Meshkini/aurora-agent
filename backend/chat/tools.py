@@ -9,6 +9,7 @@ the model can't make Aurora show an arbitrary URL.
 
 import json
 import logging
+import re
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime
@@ -23,6 +24,23 @@ logger = logging.getLogger(__name__)
 GITHUB_API = "https://api.github.com"
 ACTIVITY_CACHE_SECONDS = 600
 MAX_CARDS = 4
+
+# Replies that tell the visitor a button is there ("use the booking button below").
+PROMISES = {
+    "booking": re.compile(
+        r"\b(book\w*|schedul\w*|calendar)\b[^.\n]{0,60}\bbutton|\bbutton\b[^.\n]{0,60}\b(book|schedul|calendar)",
+        re.I,
+    ),
+    "resume": re.compile(
+        r"(r[ée]sum[ée]|\bcv\b)[^.\n]{0,60}\bbutton|\bbutton\b[^.\n]{0,60}(r[ée]sum[ée]|\bcv\b)",
+        re.I,
+    ),
+}
+
+
+def promised_buttons(reply):
+    """Button kinds the reply mentions, e.g. {"booking"}."""
+    return {kind for kind, pattern in PROMISES.items() if pattern.search(reply)}
 
 
 @lru_cache(maxsize=1)
