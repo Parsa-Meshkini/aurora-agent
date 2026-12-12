@@ -29,4 +29,7 @@ class SecurityHeadersMiddleware:
         response.setdefault("Permissions-Policy", PERMISSIONS_POLICY)
         if request.path.startswith("/api/"):
             response.setdefault("Cache-Control", "no-store")
+        # Shared chats are public by link, not meant for search engines.
+        if request.path.startswith(("/s/", "/api/share/")):
+            response.setdefault("X-Robots-Tag", "noindex, nofollow")
         return response

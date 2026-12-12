@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
-from . import knowledge
+from . import knowledge, sharing
 from .persona import JOB_MATCH_RULES, SYSTEM_INSTRUCTION, with_reference_material
 from .tools import build_tools
 
@@ -145,6 +145,8 @@ class ChatTurn:
     contents: list
     system_instruction: str
     sources: list
+    question: str = ""
+    kind: str = "text"  # "text" or "job" (a pasted job description)
     max_output_tokens: int = 800
     tools: list = field(default_factory=list)
     # (event, data) pairs from tools, e.g. ("cards", {...}); sent in order.
@@ -205,7 +207,14 @@ def prepare_chat(request):
     instruction = with_reference_material(context) if context else SYSTEM_INSTRUCTION
     if job_match:
         instruction += JOB_MATCH_RULES
-    turn = ChatTurn(contents, instruction, sources, max_output_tokens=2048 if job_match else 800)
+    turn = ChatTurn(
+        contents,
+        instruction,
+        sources,
+        question=message,
+        kind="job" if job_match else "text",
+        max_output_tokens=2048 if job_match else 800,
+    )
     turn.tools = build_tools(turn.emit)
     return turn
 
@@ -229,6 +238,21 @@ def ui_payload(turn):
     return {"cards": cards, "actions": actions}
 
 
+def reply_signature(turn, reply):
+    """Signs the finished exchange so it can be shared later (chat/sharing.py)."""
+    ui = ui_payload(turn)
+    return sharing.sign(
+        {
+            "question": turn.question,
+            "kind": turn.kind,
+            "reply": reply,
+            "sources": turn.sources,
+            "cards": [card["id"] for card in ui["cards"]],
+            "actions": [action["kind"] for action in ui["actions"]],
+        }
+    )
+
+
 @api_view(["GET"])
 def health(request):
     return Response({"status": "ok", "model_configured": bool(settings.GEMINI_API_KEY)})
@@ -250,7 +274,15 @@ def ask(request):
     except Exception as exc:
         return upstream_error(exc).as_response()
 
-    return Response({"reply": reply or FALLBACK_REPLY, "sources": turn.sources, **ui_payload(turn)})
+    reply = reply or FALLBACK_REPLY
+    return Response(
+        {
+            "reply": reply,
+            "sources": turn.sources,
+            **ui_payload(turn),
+            "signature": reply_signature(turn, reply),
+        }
+    )
 
 
 def chunk_text(chunk):
@@ -271,7 +303,7 @@ def stream_reply(turn):
     (or error).
     """
     yield sse("sources", {"sources": turn.sources})
-    produced = False
+    reply = ""
     sent = 0
     try:
         chunks = get_client().models.generate_content_stream(
@@ -283,7 +315,7 @@ def stream_reply(turn):
                 yield sse(event, data)
             sent = len(turn.ui_events)
             if text := chunk_text(chunk):
-                produced = True
+                reply += text
                 yield sse("delta", {"text": text})
     except Exception as exc:
         yield sse("error", upstream_error(exc).as_dict())
@@ -292,9 +324,10 @@ def stream_reply(turn):
     for event, data in turn.ui_events[sent:]:
         yield sse(event, data)
 
-    if not produced:
-        yield sse("delta", {"text": FALLBACK_REPLY})
-    yield sse("done", {})
+    if not reply:
+        reply = FALLBACK_REPLY
+        yield sse("delta", {"text": reply})
+    yield sse("done", {"signature": reply_signature(turn, reply)})
 
 
 @api_view(["POST"])

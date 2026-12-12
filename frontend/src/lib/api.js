@@ -46,6 +46,26 @@ export async function ask(message, history) {
   return data.reply;
 }
 
+export async function shareChat(turns) {
+  let res;
+  try {
+    res = await post("/api/share/", { turns });
+  } catch {
+    throw networkError();
+  }
+  if (res.status === 429) throw new AskError("rate_limited", "Too many share links. Try again later.");
+  if (!res.ok) throw new AskError("unavailable", "This chat couldn't be shared. Try again.");
+  return res.json();
+}
+
+/** A shared conversation, or null if it doesn't exist. */
+export async function getShare(id) {
+  const res = await fetch(`${API_BASE}/api/share/${encodeURIComponent(id)}/`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new AskError("unavailable", "Couldn't load this shared chat.");
+  return res.json();
+}
+
 // Parse a Server-Sent Events body into { event, data } objects.
 async function* readEvents(body) {
   const reader = body.getReader();
