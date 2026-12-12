@@ -1,6 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AuroraMark from "./AuroraMark";
+import { canSpeak, speak, stopSpeaking, useIsSpeaking } from "../lib/speech";
 
 // "[2]", "[1, 3]" -- but not array indexing like items[1] or Markdown links.
 const CITATION = /(?<!\w)\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()/g;
@@ -160,7 +161,35 @@ function ActionButton({ action }) {
   );
 }
 
-export function AssistantMessage({ content, sources = [], cards = [], actions = [], streaming = false }) {
+function ListenButton({ id, content }) {
+  const speaking = useIsSpeaking(id);
+  return (
+    <button
+      type="button"
+      onClick={() => (speaking ? stopSpeaking() : speak(id, content))}
+      aria-pressed={speaking}
+      className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted transition hover:bg-surface hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-aurora"
+    >
+      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {speaking ? (
+          <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
+        ) : (
+          <path d="M4 9v6h4l5 4V5L8 9H4Zm12.5-.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+        )}
+      </svg>
+      {speaking ? "Stop" : "Listen"}
+    </button>
+  );
+}
+
+export function AssistantMessage({
+  id,
+  content,
+  sources = [],
+  cards = [],
+  actions = [],
+  streaming = false,
+}) {
   const cited = citedSources(content, sources);
   return (
     <AssistantRow>
@@ -186,6 +215,11 @@ export function AssistantMessage({ content, sources = [], cards = [], actions = 
         </div>
       )}
       {!streaming && cited.length > 0 && <SourceList sources={cited} />}
+      {!streaming && canSpeak && content && (
+        <div className="mt-2 -ml-1.5">
+          <ListenButton id={id} content={content} />
+        </div>
+      )}
     </AssistantRow>
   );
 }

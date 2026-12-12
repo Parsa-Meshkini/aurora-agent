@@ -66,6 +66,7 @@ with layered rate limits and a daily spend cap on model calls.
 | 💬 **Natural conversation** | Replies stream in word by word (with a Stop button), multi-turn context, suggested starter questions, GitHub-flavoured Markdown replies, and clear error and rate-limit states with one-click retry. |
 | 🎯 **Grounded, cited answers** | Aurora searches a knowledge base built from Parsa's project READMEs and cites what it used, with clickable source chips. A persona file sets the ground rules: no invented facts, no leaked instructions, never speaking on Parsa's behalf. |
 | 💼 **Recruiter mode** | Paste a job description and get a fit verdict, requirement-by-requirement evidence from Parsa's projects (cited), honest gaps worth asking about, and a next step. |
+| 🎙️ **Voice** | Ask out loud with the mic button; spoken questions get spoken answers, and any reply has a **Listen** button. Runs entirely in the browser (Web Speech API). |
 | 🧰 **Agent tools** | Gemini can call tools mid-answer: show project cards, check Parsa's live GitHub activity, and offer **Book a call** / **View résumé** buttons. |
 | 🛡️ **Production-hardened** | Rate limits at nginx and in Django, a site-wide daily cap on Gemini calls, a strict CSP and HSTS, and a non-root, read-only container. |
 | ♿ **Accessible** | Keyboard-first navigation, visible focus rings, `aria-live` replies, and 16px inputs so iOS doesn't zoom. |
@@ -286,7 +287,7 @@ Defense in depth, from the edge to the container:
 | **nginx** | 30 req/min per IP on `/api/ask/`, 10 req/s site-wide, 20 connections per IP, 64 KB body cap, slow-client timeouts |
 | **Django** | Per-IP burst and daily throttles, a global daily model budget, input size limits, history trimming, spoof-resistant client IP resolution |
 | **Model** | 30 s timeout, quota errors shown to users as "busy", and a persona that refuses prompt-extraction attempts |
-| **Headers** | CSP, HSTS, `X-Frame-Options: DENY`, COOP, Permissions-Policy, `Cache-Control: no-store` on API responses |
+| **Headers** | CSP, HSTS, `X-Frame-Options: DENY`, COOP, Permissions-Policy (microphone for this origin only, for voice), `Cache-Control: no-store` on API responses |
 | **Container** | Non-root UID, read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, 512 MB / 1 CPU / 128 PID limits, rotated logs, healthcheck with auto-restart |
 
 Found a vulnerability? Please report it privately as described in [SECURITY.md](SECURITY.md).
@@ -327,7 +328,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 - [x] Tool use: live GitHub activity, project cards, "book a call", résumé
 - [ ] Conversation sharing links and transcript export
 - [ ] Privacy-friendly analytics on the questions visitors ask most
-- [ ] Voice input and spoken replies
+- [x] Voice input and spoken replies
 - [ ] Embeddable `<script>` widget for the main portfolio site
 
 ## Author
